@@ -121,8 +121,15 @@ class PictureTile extends SingleChildRenderObjectWidget {
     this.color,
     this.hole = false,
     this.luminance = false,
+    this.inset = EdgeInsets.zero,
     required Widget super.child,
   });
+
+  /// The positioning area, the box less [inset] (css-backgrounds-3 3.7:
+  /// `background-origin` inside the box `background-clip` paints): the
+  /// tile is sized, placed, rounded and spaced in it, and drawn over the
+  /// whole box. Negative where the area is the bigger.
+  final EdgeInsets inset;
 
   final double? width, height, ratio;
 
@@ -167,6 +174,7 @@ class PictureTile extends SingleChildRenderObjectWidget {
     color: color,
     hole: hole,
     luminance: luminance,
+    inset: inset,
     devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? View.of(context).devicePixelRatio,
   );
 
@@ -191,6 +199,7 @@ class PictureTile extends SingleChildRenderObjectWidget {
       ..color = color
       ..hole = hole
       ..luminance = luminance
+      ..inset = inset
       ..devicePixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? View.of(context).devicePixelRatio;
   }
 }
@@ -217,8 +226,10 @@ class RenderPictureTile extends RenderProxyBox with ChildDryBaseline, KeptUnderH
     Color? color,
     bool hole = false,
     bool luminance = false,
+    EdgeInsets inset = EdgeInsets.zero,
     required double devicePixelRatio,
-  }) : _width = width,
+  }) : _inset = inset,
+       _width = width,
        _height = height,
        _ratio = ratio,
        _x = x,
@@ -237,6 +248,18 @@ class RenderPictureTile extends RenderProxyBox with ChildDryBaseline, KeptUnderH
        _hole = hole,
        _luminance = luminance,
        _dpr = devicePixelRatio;
+
+  EdgeInsets _inset;
+  EdgeInsets get inset => _inset;
+  set inset(EdgeInsets v) {
+    if (v == _inset) return;
+    _inset = v;
+    markNeedsLayout();
+  }
+
+  /// The positioning area's size: [size] less [inset].
+  Size _area(Size box) =>
+      Size(math.max(0.0, box.width - _inset.horizontal), math.max(0.0, box.height - _inset.vertical));
 
   double? _width;
   double? get width => _width;
@@ -509,7 +532,8 @@ class RenderPictureTile extends RenderProxyBox with ChildDryBaseline, KeptUnderH
   /// -- or a share of the box's ([widthFactor], [heightFactor]) -- resized
   /// to a whole number of tiles on a `round` axis, placed by [x] and [y] in
   /// what the box leaves and moved on by [dx] and [dy].
-  Rect tileOf(Size box) {
+  Rect tileOf(Size outer) {
+    final box = _area(outer);
     var w = _widthFactor != null ? math.max(0.0, _widthFactor! * box.width + (_width ?? 0)) : _width;
     var h = _heightFactor != null ? math.max(0.0, _heightFactor! * box.height + (_height ?? 0)) : _height;
     final r = _ratio != null && _ratio! > 0 ? _ratio : null;
@@ -558,8 +582,8 @@ class RenderPictureTile extends RenderProxyBox with ChildDryBaseline, KeptUnderH
     }
     final (gx, gy) = _spacing(box, tw, th);
     return Rect.fromLTWH(
-      gx != null ? 0 : (box.width - tw) * _x + _dx,
-      gy != null ? 0 : (box.height - th) * _y + _dy,
+      _inset.left + (gx != null ? 0 : (box.width - tw) * _x + _dx),
+      _inset.top + (gy != null ? 0 : (box.height - th) * _y + _dy),
       tw,
       th,
     );
@@ -571,7 +595,7 @@ class RenderPictureTile extends RenderProxyBox with ChildDryBaseline, KeptUnderH
   /// dropped; null on any other axis.
   (double?, double?) spacingOf(Size box) {
     final t = tileOf(box);
-    return _spacing(box, t.width, t.height);
+    return _spacing(_area(box), t.width, t.height);
   }
 
   (double?, double?) _spacing(Size box, double w, double h) {
@@ -630,7 +654,7 @@ class RenderPictureTile extends RenderProxyBox with ChildDryBaseline, KeptUnderH
     if (tile.isEmpty) return;
     // A `space`d axis repeats the tile and the room after it: one cell of
     // the pattern is the two.
-    final (gx, gy) = _spacing(size, tile.width, tile.height);
+    final (gx, gy) = _spacing(_area(size), tile.width, tile.height);
     final cell = Size(tile.width + (gx ?? 0), tile.height + (gy ?? 0));
     if (child.needsCompositing) {
       _paintLive(context, offset, child, tile, cell, (gx, gy));
@@ -652,19 +676,39 @@ class RenderPictureTile extends RenderProxyBox with ChildDryBaseline, KeptUnderH
     // A `space` axis repeats where it holds two copies, and lays the tile
     // once where it does not, whatever `repeat` says.
     final rx = _spaceX ? gx != null : _repeatX, ry = _spaceY ? gy != null : _repeatY;
+    final box = Rect.fromLTRB(offset.dx + left, offset.dy + top, offset.dx + right, offset.dy + bottom);
+    // A hole is the colour where the picture is NOT: all of the box past a
+    // tile laid once, so the picture fades out into it there.
+    final drawn = _hole ? box : _cut(box, Offset(offset.dx + left + tile.left, offset.dy + top + tile.top) & cell, rx, ry);
+    if (drawn == null) return;
+    final once = _hole ? TileMode.decal : TileMode.clamp;
     final paint = Paint()
       ..shader = ImageShader(
         image,
-        rx ? TileMode.repeated : TileMode.decal,
-        ry ? TileMode.repeated : TileMode.decal,
+        rx ? TileMode.repeated : once,
+        ry ? TileMode.repeated : once,
         matrix.storage,
         filterQuality: _sampling(image, cell, _dpr),
       );
     if (_color case final c?) paint.colorFilter = ColorFilter.mode(c, _hole ? BlendMode.srcOut : BlendMode.srcIn);
-    context.canvas.drawRect(
-      Rect.fromLTRB(offset.dx + left, offset.dy + top, offset.dx + right, offset.dy + bottom),
-      paint,
+    context.canvas.drawRect(drawn, paint);
+  }
+
+  /// What of [box] a tile at [cell] covers: all of it along an axis it
+  /// repeats, only the tile's own extent along one it is laid once. There
+  /// the picture is CLAMPED at its edges, not faded out: a raster drawn
+  /// scaled samples past its last texel, and `TileMode.decal` blended that
+  /// texel with the transparent outside (WPT background-image-large-with-auto:
+  /// a 1000x10 green picture at `10000px auto`, its first column 75,165,75
+  /// where Chrome has 0,128,0). Null where nothing is covered.
+  static Rect? _cut(Rect box, Rect cell, bool rx, bool ry) {
+    final r = Rect.fromLTRB(
+      rx ? box.left : math.max(box.left, cell.left),
+      ry ? box.top : math.max(box.top, cell.top),
+      rx ? box.right : math.min(box.right, cell.right),
+      ry ? box.bottom : math.min(box.bottom, cell.bottom),
     );
+    return r.isEmpty ? null : r;
   }
 
   /// [paint] for a child that composites ([RenderObject.needsCompositing]):
@@ -812,14 +856,15 @@ class _TileLayer extends ContainerLayer {
     final paint = Paint()
       ..shader = ImageShader(
         image,
-        d.rx ? TileMode.repeated : TileMode.decal,
-        d.ry ? TileMode.repeated : TileMode.decal,
+        d.rx ? TileMode.repeated : (d.hole ? TileMode.decal : TileMode.clamp),
+        d.ry ? TileMode.repeated : (d.hole ? TileMode.decal : TileMode.clamp),
         matrix.storage,
         filterQuality: d.quality,
       );
     if (d.color case final c?) paint.colorFilter = ColorFilter.mode(c, d.hole ? BlendMode.srcOut : BlendMode.srcIn);
     final recorder = ui.PictureRecorder();
-    Canvas(recorder).drawRect(d.rect, paint);
+    final covered = d.hole ? d.rect : RenderPictureTile._cut(d.rect, d.origin & d.cell, d.rx, d.ry);
+    if (covered != null) Canvas(recorder).drawRect(covered, paint);
     _picture?.dispose();
     _picture = recorder.endRecording();
     image.dispose();

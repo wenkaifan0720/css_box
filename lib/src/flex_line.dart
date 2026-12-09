@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'dry.dart';
 import 'edges.dart';
 import 'flex_balance.dart';
+import 'lifted.dart';
 import 'paint_order.dart';
 
 /// A [Row] or [Column] that lays its children out the way CSS lays out a
@@ -64,8 +65,14 @@ class FlexLine extends MultiChildRenderObjectWidget {
     this.safeMainAxis = false,
     this.safeCrossAxis = false,
     this.textBaseline = TextBaseline.alphabetic,
+    this.liftScope = false,
     super.children,
   });
+
+  /// Whether the [Lifted] boxes in its items paint after them all, with the
+  /// line's positioned layer (CSS 2.1 Appendix E, step 8), rather than
+  /// where they are.
+  final bool liftScope;
 
   /// Which way the line runs. The cross axis is the other one.
   final Axis direction;
@@ -223,6 +230,7 @@ class FlexLine extends MultiChildRenderObjectWidget {
     safeMainAxis: safeMainAxis,
     safeCrossAxis: safeCrossAxis,
     textBaseline: textBaseline,
+    liftScope: liftScope,
   );
 
   @override
@@ -245,7 +253,8 @@ class FlexLine extends MultiChildRenderObjectWidget {
       ..textDirection = textDirection
       ..safeMainAxis = safeMainAxis
       ..safeCrossAxis = safeCrossAxis
-      ..textBaseline = textBaseline;
+      ..textBaseline = textBaseline
+      ..liftScope = liftScope;
   }
 }
 
@@ -300,6 +309,7 @@ class FlexCell extends ParentDataWidget<FlexLineParentData> {
     this.crossMax,
     this.crossMaxFraction,
     this.margin = EdgeInsets.zero,
+    this.marginShare = EdgeInsets.zero,
     this.autoMargin = AutoEdges.none,
     this.frame = EdgeInsets.zero,
     this.frameFraction = EdgeInsets.zero,
@@ -313,6 +323,7 @@ class FlexCell extends ParentDataWidget<FlexLineParentData> {
     this.compressible = false,
     this.z = 0,
     this.ratio,
+    this.widthFromHeight = false,
     this.shiftLeftFraction,
     this.shiftTopFraction,
     required super.child,
@@ -378,6 +389,10 @@ class FlexCell extends ParentDataWidget<FlexLineParentData> {
 
   /// `margin`, which may be negative.
   final EdgeInsets margin;
+
+  /// Percentage margins outside the item’s border box. All four sides
+  /// resolve against the line’s inline size (CSS Flexbox 1 §4.2).
+  final EdgeInsets marginShare;
 
   /// The margin edges that take the room left over instead of a length: an
   /// `auto` margin eats the free space before `justify-content` sees it,
@@ -477,6 +492,10 @@ class FlexCell extends ParentDataWidget<FlexLineParentData> {
   /// the line at the size the line gave it.
   final double? ratio;
 
+  /// A block with an automatic width derived from its resolved [mainSizeFraction]
+  /// through [ratio]. Before that height resolves, the block fills its column.
+  final bool widthFromHeight;
+
   @override
   void applyParentData(RenderObject renderObject) {
     final data = renderObject.parentData! as FlexLineParentData;
@@ -515,6 +534,7 @@ class FlexCell extends ParentDataWidget<FlexLineParentData> {
     set(data.crossMax, crossMax, (v) => data.crossMax = v);
     set(data.crossMaxFraction, crossMaxFraction, (v) => data.crossMaxFraction = v);
     set(data.margin, margin, (v) => data.margin = v);
+    set(data.marginShare, marginShare, (v) => data.marginShare = v);
     set(data.autoMargin, autoMargin, (v) => data.autoMargin = v);
     set(data.frame, frame, (v) => data.frame = v);
     set(data.frameFraction, frameFraction, (v) => data.frameFraction = v);
@@ -527,6 +547,7 @@ class FlexCell extends ParentDataWidget<FlexLineParentData> {
     set(data.clips, clips, (v) => data.clips = v);
     set(data.compressible, compressible, (v) => data.compressible = v);
     set(data.ratio, ratio, (v) => data.ratio = v);
+    set(data.widthFromHeight, widthFromHeight, (v) => data.widthFromHeight = v);
     set(data.shiftLeftFraction, shiftLeftFraction, (v) => data.shiftLeftFraction = v);
     set(data.shiftTopFraction, shiftTopFraction, (v) => data.shiftTopFraction = v);
     if (changed) {
@@ -552,6 +573,7 @@ class FlexLineParentData extends ContainerBoxParentData<RenderBox> {
   double? minCap, minCapFraction;
   double? crossMin, crossMinFraction, crossMax, crossMaxFraction;
   EdgeInsets margin = EdgeInsets.zero;
+  EdgeInsets marginShare = EdgeInsets.zero;
   AutoEdges autoMargin = AutoEdges.none;
   EdgeInsets frame = EdgeInsets.zero;
   EdgeInsets frameFraction = EdgeInsets.zero;
@@ -563,6 +585,7 @@ class FlexLineParentData extends ContainerBoxParentData<RenderBox> {
   bool compressible = false;
   int z = 0;
   double? ratio;
+  bool widthFromHeight = false;
   double? shiftLeftFraction, shiftTopFraction;
 }
 
@@ -604,6 +627,9 @@ class _Item {
   /// Where the item's first line of text sits, from its own top.
   double baseline = 0;
 
+  /// Fixed and percentage margins, before distributing auto margins.
+  EdgeInsets fixedMargin = EdgeInsets.zero;
+
   /// §9.7: the margins, once auto ones have taken their share.
   EdgeInsets margin = EdgeInsets.zero;
 
@@ -640,7 +666,8 @@ class RenderFlexLine extends RenderBox
         PaintOrder,
         AsksGuarded,
         PassesBaseline,
-        KeptUnderHatch {
+        KeptUnderHatch,
+        LiftScope {
   RenderFlexLine({
     Axis direction = Axis.horizontal,
     bool reverse = false,
@@ -660,7 +687,9 @@ class RenderFlexLine extends RenderBox
     bool safeMainAxis = false,
     bool safeCrossAxis = false,
     TextBaseline textBaseline = TextBaseline.alphabetic,
-  }) : _direction = direction,
+    bool liftScope = false,
+  }) : _liftScope = liftScope,
+       _direction = direction,
        _reverse = reverse,
        _maxExtent = maxExtent,
        _mainAxisAlignment = mainAxisAlignment,
@@ -678,6 +707,17 @@ class RenderFlexLine extends RenderBox
        _safeMainAxis = safeMainAxis,
        _safeCrossAxis = safeCrossAxis,
        _textBaseline = textBaseline;
+
+  bool _liftScope;
+  bool get liftScope => _liftScope;
+  set liftScope(bool value) {
+    if (_liftScope == value) return;
+    _liftScope = value;
+    markNeedsPaint();
+  }
+
+  @override
+  bool get takesLifts => _liftScope;
 
   Axis _direction;
   Axis get direction => _direction;
@@ -915,8 +955,7 @@ class RenderFlexLine extends RenderBox
         !_settling &&
         crossRoom == _Room.definite &&
         mainRoom == _Room.definite &&
-        constraints.maxWidth.isFinite &&
-        items.any((i) => i.data.crossSizeFraction != null)) {
+        items.any((i) => i.data.crossSizeFraction != null || i.data.marginShare != EdgeInsets.zero)) {
       _settling = true;
       final double width;
       try {
@@ -924,7 +963,10 @@ class RenderFlexLine extends RenderBox
       } finally {
         _settling = false;
       }
-      return _layOut(constraints.tighten(width: width), place: place);
+      // An absolutely positioned shrink-to-fit column may also start
+      // with unbounded width. Its intrinsic pass still yields the inline
+      // size against which the children resolve their percentages.
+      if (width.isFinite) return _layOut(constraints.tighten(width: width), place: place);
     }
     // A SHARE OF A LENGTH THE BOX WAS HANDED, and nothing of one it was
     // not ([FlexLine.spacingFraction]).
@@ -1015,7 +1057,13 @@ class RenderFlexLine extends RenderBox
       // A COLUMN IS AS TALL AS WHAT IT HOLDS, whatever height it is offered:
       // a block's automatic height is its content's, and a height nobody
       // stated is not a length to fill (CSS 2.1 10.6.3).
-      if (_balances) {
+      if (_wrap && !_balances && _maxExtent != null) {
+        // Flexbox §9.3. An explicit ceiling breaks the column into runs;
+        // its automatic height is the longest resulting run.
+        final runs = _runsOf(items, maxMain);
+        counts = [for (final run in runs) run.length];
+        innerMain = _longestLine(items, _Room.maxContent, roomCross, crossRoom, counts: counts);
+      } else if (_balances) {
         counts = _counts(items, maxMain.isFinite ? maxMain : double.infinity);
         innerMain = _longestLine(items, _Room.maxContent, roomCross, crossRoom, counts: counts);
       } else {
@@ -1048,7 +1096,7 @@ class RenderFlexLine extends RenderBox
     // 5.2.1 asks of them, and now they are measured again with the shares
     // read against it. The line's own length is not measured again -- it is
     // what the shares are OF.
-    if (knownMain == null && _row && items.any((i) => _sharesAlong(i.data))) {
+    if (knownMain == null && _row && items.any((i) => _sharesAlong(i.data) || i.data.marginShare != EdgeInsets.zero)) {
       for (final item in items) {
         _measureItem(
           item,
@@ -1358,7 +1406,7 @@ class RenderFlexLine extends RenderBox
       // ([_across]), asked of every block on a page and through it of
       // everything they hold.
       if (lineCross != null && _stretches(item)) {
-        item.hypoCross = _clamped(math.max(lineCross - _crossSum(item.data.margin), 0), item.crossMin, item.crossMax);
+        item.hypoCross = _clamped(math.max(lineCross - _crossSum(item.fixedMargin), 0), item.crossMin, item.crossMax);
         continue;
       }
       _measureItemCross(item, roomCross: roomCross, crossRoom: crossRoom);
@@ -1373,7 +1421,7 @@ class RenderFlexLine extends RenderBox
         final text = _row
             ? dryBaselineOf(item.child, BoxConstraints.tight(Size(item.mainSize, item.hypoCross)), _textBaseline)
             : null;
-        item.baseline = _synthesized(text, item.hypoCross, item.data) + _crossStart(item.data.margin);
+        item.baseline = _synthesized(text, item.hypoCross, item.data) + _crossStart(item.fixedMargin);
       }
     }
     var maxBaseline = 0.0;
@@ -1382,7 +1430,7 @@ class RenderFlexLine extends RenderBox
     }
     var cross = 0.0;
     for (final item in run) {
-      final outer = item.hypoCross + _crossSum(item.data.margin);
+      final outer = item.hypoCross + _crossSum(item.fixedMargin);
       cross = math.max(cross, _onBaseline(item.data) ? maxBaseline - item.baseline + outer : outer);
     }
     return (cross: cross, baseline: maxBaseline);
@@ -1408,7 +1456,7 @@ class RenderFlexLine extends RenderBox
     // §9.4 step 11: a stretched item is as deep as the line.
     for (final item in run) {
       item.crossSize = _stretches(item)
-          ? _clamped(math.max(lineCross - _crossSum(item.data.margin), 0), item.crossMin, item.crossMax)
+          ? _clamped(math.max(lineCross - _crossSum(item.fixedMargin), 0), item.crossMin, item.crossMax)
           : item.hypoCross;
     }
 
@@ -1463,14 +1511,14 @@ class RenderFlexLine extends RenderBox
     if (_wrapReverse && _row) {
       for (final item in run) {
         if (_onBaseline(item.data)) {
-          maxBelow = math.max(maxBelow, item.crossSize + _crossSum(item.data.margin) - item.baseline);
+          maxBelow = math.max(maxBelow, item.crossSize + _crossSum(item.fixedMargin) - item.baseline);
         }
       }
     }
 
     // §9.6 steps 13 and 14: the cross-axis auto margins, then `align-self`.
     for (final item in run) {
-      final freeCross = lineCross - item.crossSize - _crossSum(item.data.margin);
+      final freeCross = lineCross - item.crossSize - _crossSum(item.fixedMargin);
       final startAuto = _autoCrossStart(item.data.autoMargin), endAuto = _autoCrossEnd(item.data.autoMargin);
       if ((startAuto || endAuto) && freeCross < 0) {
         // Step 13's "otherwise": AN ITEM PAST ITS LINE STANDS AT THE START,
@@ -1547,11 +1595,15 @@ class RenderFlexLine extends RenderBox
     final frameMain = _mainSum(item.frame);
     // An `auto` margin is not a length: it is nothing until step 12 hands it
     // the room left over.
+    final inlineSize = _row ? roomMain : shareCross;
+    item.fixedMargin = data.marginShare == EdgeInsets.zero || inlineSize == null
+        ? data.margin
+        : data.margin + data.marginShare * inlineSize;
     item.margin = EdgeInsets.fromLTRB(
-      data.autoMargin.left ? 0 : data.margin.left,
-      data.autoMargin.top ? 0 : data.margin.top,
-      data.autoMargin.right ? 0 : data.margin.right,
-      data.autoMargin.bottom ? 0 : data.margin.bottom,
+      data.autoMargin.left ? 0 : item.fixedMargin.left,
+      data.autoMargin.top ? 0 : item.fixedMargin.top,
+      data.autoMargin.right ? 0 : item.fixedMargin.right,
+      data.autoMargin.bottom ? 0 : item.fixedMargin.bottom,
     );
     // A PICTURE'S SHARE IS OF NOTHING WHERE THE LINE IS ASKED ITS LEAST
     // LENGTH ([FlexCell.compressible]) and has none of its own to be a
@@ -1581,6 +1633,17 @@ class RenderFlexLine extends RenderBox
     item.crossMin = _resolve(data.crossMin, data.crossMinFraction, shareCross);
     item.crossMax = _resolve(data.crossMax, data.crossMaxFraction, shareCross);
     item.statedMain = along(data.mainSize, data.mainSizeFraction);
+    // DOWN A COLUMN A STATED HEIGHT IS THE BORDER BOX'S, and the percentage
+    // margin the item holds inside itself ([FlexCell.marginFraction]) is a
+    // share of the line's width, never part of a height: the item takes the
+    // two together along the column, its margin box (CSS 2.1 10.6.3, 8.3).
+    // `height: 10px; margin: -10% 0` in a 50px column is 0 long, not 10.
+    // Along a row the emitter folds the share into the size's own.
+    if (!_row && item.ratioOut != EdgeInsets.zero) {
+      final m = _mainSum(item.ratioOut);
+      if (item.statedMain != null) item.statedMain = math.max(item.statedMain! + m, 0.0);
+      if (item.max != null) item.max = math.max(item.max! + m, 0.0);
+    }
     item.statedCross = _resolve(data.crossSize, data.crossSizeFraction, shareCross);
     // While a column's own width is worked out a share of it is `auto`
     // ([_settling]): the item is as wide as its content, fit-content in
@@ -1618,7 +1681,9 @@ class RenderFlexLine extends RenderBox
     // is still `auto` and still answers with the content, and the item is
     // held by whichever of the two is larger.
     final transferredFloor = transfers && item.crossMin != null ? _fromCross(item, item.crossMin!) : null;
-    if (transfers && item.crossMax != null) {
+    // The cross maximum bounds the ratio-derived base size. Positive
+    // flexible space can then increase the main size independently (§9.7).
+    if (transfers && item.crossMax != null && data.grow == 0) {
       final t = _fromCross(item, item.crossMax!);
       item.max = item.max == null ? t : math.min(item.max!, t);
     }
@@ -1799,7 +1864,7 @@ class RenderFlexLine extends RenderBox
       math.max(transferredFloor ?? 0, math.max(stretchFloor ?? 0, statedFloor ?? 0)),
     );
     item.hypoMain = _clamped(item.basis, math.max(item.floor, frameMain), item.max);
-    item.hypoOuterMain = item.hypoMain + _mainSum(data.margin);
+    item.hypoOuterMain = item.hypoMain + _mainSum(item.fixedMargin);
   }
 
   /// How long the child wants to be along the line: its max-content size,
@@ -1864,6 +1929,7 @@ class RenderFlexLine extends RenderBox
   /// stretches an `auto` cross size only).
   bool _stretches(_Item item) =>
       _alignOf(item) == CrossAxisAlignment.stretch &&
+      !(item.data.widthFromHeight && item.statedMain != null) &&
       item.data.crossSize == null &&
       item.data.crossSizeFraction == null &&
       !_autoCrossStart(item.data.autoMargin) &&
@@ -2109,14 +2175,14 @@ class RenderFlexLine extends RenderBox
     final double contribution;
     if (preferred != null && (cap <= floor || cap <= preferred)) {
       // The clamps settle it: nothing needs measuring.
-      contribution = math.max(math.min(preferred, cap), floor) + _mainSum(data.margin);
+      contribution = math.max(math.min(preferred, cap), floor) + _mainSum(item.fixedMargin);
     } else if (cap <= floor) {
-      contribution = floor + _mainSum(data.margin);
+      contribution = floor + _mainSum(item.fixedMargin);
     } else if (data.clips) {
       // A clipping item asks for its base size and measures nothing --
       // but a cap is a cap: the line never needs more room than the item
       // may take (a ratio can put a base size above one).
-      contribution = _clamped(item.basis, min, max) + _mainSum(data.margin);
+      contribution = _clamped(item.basis, min, max) + _mainSum(item.fixedMargin);
     } else {
       final crossKnown =
           item.statedCross ??
@@ -2130,7 +2196,7 @@ class RenderFlexLine extends RenderBox
       final inner = preferred != null
           ? math.max(preferred, _mainSum(item.frame))
           : transferred ?? _measureMain(item, room, crossKnown, roomCross, crossRoom);
-      contribution = _clamped(inner + _mainSum(data.margin), min, max);
+      contribution = _clamped(inner + _mainSum(item.fixedMargin), min, max);
     }
 
     final diff = contribution - item.basis;
@@ -2208,6 +2274,15 @@ class RenderFlexLine extends RenderBox
   /// (`FlexCell.minCap`). A ceiling that is a share of a room the line
   /// does not have is no ceiling, and the floor stands as it is.
   static double? _floor(double? v, double? cap) => v == null || cap == null ? v : math.min(v, cap);
+
+  /// Whether a column item transfers its share of the height into a width.
+  bool get _ratioReadsHeight {
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final data = child.parentData! as FlexLineParentData;
+      if (data.ratio != null && data.mainSizeFraction != null) return true;
+    }
+    return false;
+  }
 
   /// Whether a row's items state a share of its width: a length along it
   /// ([_sharesAlong]), a percentage frame ([FlexCell.frameFraction]), or
@@ -2359,8 +2434,11 @@ class RenderFlexLine extends RenderBox
     // too high. A row of items that state no share stays loose: it is its
     // content's width wherever it is not handed one, and what it holds is
     // measured there.
+    // CSS Grid §11.5. When a grid row gives this column a height, a
+    // percentage-height child contributes its ratio-transferred width.
+    final transfer = axis == Axis.horizontal && !_row && extent.isFinite && _ratioReadsHeight;
     final constraints = axis == Axis.horizontal
-        ? BoxConstraints(maxHeight: extent)
+        ? BoxConstraints(minHeight: transfer ? extent : 0, maxHeight: extent)
         : extent.isFinite && (!_row || _sharesWidth)
         ? BoxConstraints.tightFor(width: extent)
         : BoxConstraints(maxWidth: extent);
@@ -2427,10 +2505,12 @@ class RenderFlexLine extends RenderBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (!_stacked) return defaultPaint(context, offset);
-    for (final child in _painted()) {
-      context.paintChild(child, (child.parentData! as FlexLineParentData).offset + offset);
-    }
+    paintLifting(context, offset, () {
+      if (!_stacked) return defaultPaint(context, offset);
+      for (final child in _painted()) {
+        context.paintChild(child, (child.parentData! as FlexLineParentData).offset + offset);
+      }
+    });
   }
 
   @override

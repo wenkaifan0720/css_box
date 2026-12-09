@@ -262,8 +262,20 @@ class Tracks extends MultiChildRenderObjectWidget {
     this.subgridRows = false,
     this.subgridColumns = false,
     this.subgridFrame = EdgeInsets.zero,
+    this.containerPadding = EdgeInsets.zero,
+    this.minWidth,
+    this.minHeight,
     super.children,
   });
+
+  /// The grid container's own min-size (its `min-width`, or a `min-height`
+  /// carried through `aspect-ratio`, css-sizing-4 4.1), which an
+  /// auto-repeat counts against where the box has no size and no max-size
+  /// of its own: as FEW repetitions as meet it, rounded up (css-grid-1
+  /// 7.2.3.2). Its intrinsic size is read with it: an inline grid of
+  /// `repeat(auto-fill, 50px)` at a min-width of 60 is two columns, 100
+  /// wide. A minimum handed down in the constraints is read as one too.
+  final double? minWidth, minHeight;
 
   /// The columns, left to right. Items placed past the end land on
   /// [autoColumns].
@@ -351,6 +363,11 @@ class Tracks extends MultiChildRenderObjectWidget {
   /// and its own tracks.
   final EdgeInsets subgridFrame;
 
+  /// The grid container's padding outside these tracks. An absolutely
+  /// positioned item's automatic or nonexistent grid line uses the
+  /// corresponding padding edge as its containing-block edge (Grid §9.1).
+  final EdgeInsets containerPadding;
+
   /// Whether this grid is a subgrid in either axis.
   bool get _subgrid => subgridRows || subgridColumns;
 
@@ -395,6 +412,7 @@ class TrackCell extends ParentDataWidget<TrackCellParentData> {
     this.clips = false,
     this.compressible = false,
     this.room = false,
+    this.atHeight = false,
     this.ratio,
     this.positioned = false,
     this.left,
@@ -419,7 +437,9 @@ class TrackCell extends ParentDataWidget<TrackCellParentData> {
   /// [columnSpan] / [rowSpan].
   final int? columnEnd, rowEnd;
 
-  /// How many tracks this item covers, where no end is given.
+  /// How many tracks this item covers, where no end is given. With an end
+  /// and no start it is how many tracks the item covers back from that end:
+  /// `grid-column: span 2 / 5` is `columnEnd: 4, columnSpan: 2`.
   final int columnSpan, rowSpan;
 
   /// Overrides the grid's [Tracks.align] and [Tracks.justify].
@@ -482,6 +502,11 @@ class TrackCell extends ParentDataWidget<TrackCellParentData> {
   /// of it is nothing (css-sizing-3 5.2.1). The area this grid lays the
   /// item out in; a subgrid's item, in the subgrid's own.
   final bool room;
+
+  /// Whether the content's intrinsic width depends on its grid area's
+  /// resolved height, for example via a percentage-height descendant with
+  /// a preferred aspect ratio (CSS Grid §11.5 and CSS Sizing §4.1).
+  final bool atHeight;
 
   /// The item's preferred aspect RATIO, width over height (css-sizing-4
   /// 4.1). It turns a size on one axis into a size on the other, a floor
@@ -555,6 +580,7 @@ class TrackCell extends ParentDataWidget<TrackCellParentData> {
         data.clips != clips ||
         data.compressible != compressible ||
         data.room != room ||
+        data.atHeight != atHeight ||
         data.ratio != ratio ||
         data.positioned != positioned ||
         data.left != left ||
@@ -592,6 +618,7 @@ class TrackCell extends ParentDataWidget<TrackCellParentData> {
       ..clips = clips
       ..compressible = compressible
       ..room = room
+      ..atHeight = atHeight
       ..ratio = ratio
       ..positioned = positioned
       ..left = left
@@ -632,6 +659,7 @@ class TrackCellParentData extends ContainerBoxParentData<RenderBox> {
   bool clips = false;
   bool compressible = false;
   bool room = false;
+  bool atHeight = false;
   double? ratio;
   bool positioned = false;
   double? left, right, top, bottom, leftFraction, rightFraction, topFraction, bottomFraction;
@@ -664,6 +692,7 @@ class TrackCellParentData extends ContainerBoxParentData<RenderBox> {
     ..maxHeight = maxHeight
     ..clips = clips
     ..compressible = compressible
+    ..atHeight = atHeight
     ..ratio = ratio;
 }
 
@@ -704,7 +733,10 @@ class RenderTracks extends RenderBox
         _config.justifyContent == v.justifyContent &&
         _config.subgridRows == v.subgridRows &&
         _config.subgridColumns == v.subgridColumns &&
-        _config.subgridFrame == v.subgridFrame;
+        _config.subgridFrame == v.subgridFrame &&
+        _config.containerPadding == v.containerPadding &&
+        _config.minWidth == v.minWidth &&
+        _config.minHeight == v.minHeight;
     final registers = _config._subgrid != v._subgrid;
     _config = v;
     if (registers && attached) {
@@ -899,11 +931,13 @@ class RenderTracks extends RenderBox
     final known = _answers[key];
     if (known is double) return known;
     final grid = _grid;
+    final atHeight = horizontal && height.isDefinite && _children.any(_readsHeight);
     final v = grid
         .run(
-          known: const _Pair(null, null),
+          known: _Pair(null, atHeight ? height.value : null),
           parent: _Pair(width.option, height.option),
           available: (width, height),
+          min: _Pair(_config.minWidth, _config.minHeight),
           measure: horizontal ? _Measure.horizontal : _Measure.vertical,
         )
         .size;
@@ -943,10 +977,12 @@ class RenderTracks extends RenderBox
     // A minimum handed down from outside is the container's own min-size
     // (the tracks stretch into it), and a loose finite maximum its
     // max-size: a box handed a TIGHT size is that long whatever is round it.
-    final min = _Pair(
-      constraints.minWidth > 0 ? constraints.minWidth : null,
-      constraints.minHeight > 0 ? constraints.minHeight : null,
-    );
+    double? floor(double handed, double? own) {
+      final v = math.max(handed, own ?? 0);
+      return v > 0 ? v : null;
+    }
+
+    final min = _Pair(floor(constraints.minWidth, _config.minWidth), floor(constraints.minHeight, _config.minHeight));
     final max = _Pair(
       !tightW && constraints.maxWidth.isFinite ? constraints.maxWidth : null,
       !tightH && constraints.maxHeight.isFinite ? constraints.maxHeight : null,
@@ -958,8 +994,11 @@ class RenderTracks extends RenderBox
     var out = grid.run(known: known, parent: parent, available: available, min: min, max: max);
     // A box that sizes itself to its content is laid out AT the width that
     // comes to, and a percentage inside it is of that width -- a box out of
-    // the flow's too, whose share is of its area.
-    if (known.w == null && out.size.w.isFinite && _children.any(_sharesWidth)) {
+    // the flow's too, whose share is of its area -- and its fr columns are
+    // found in that width ([_flexColumns]).
+    if (known.w == null &&
+        out.size.w.isFinite &&
+        (_children.any(_sharesWidth) || _flexColumns || (known.h != null && _children.any(_readsHeight)))) {
       out = grid.run(
         known: _Pair(constraints.constrainWidth(out.size.w), known.h),
         parent: parent,
@@ -969,6 +1008,30 @@ class RenderTracks extends RenderBox
       );
     }
     return (constraints.constrain(Size(out.size.w, out.size.h)), out.baseline, out.items);
+  }
+
+  /// Whether a column is flexible (`fr`): laid out again at the width the
+  /// grid came to, its fr is found in that definite space (css-grid-1
+  /// 12.7.1) rather than from the items' max-content contributions -- where
+  /// the factors left to share it sum under 1 the sum counts as 1, and the
+  /// rest of the space stays free: `0.2fr 0.3fr 0.5fr` over a 60px item
+  /// spanning the first two is 24, 36 and 9 in a 78px grid in Chrome, not
+  /// 24, 36 and 18.
+  bool get _flexColumns => _config.columns.any(_flexible) || _config.autoColumns.any(_flexible);
+
+  /// Whether [t] is a flexible track, or holds one as its maximum.
+  static bool _flexible(TrackSize t) => switch (t) {
+    _Flex() => true,
+    _Between(:final max) => _flexible(max),
+    _Repeat(:final tracks) => tracks.any(_flexible),
+    _AutoRepeat(:final tracks) => tracks.any(_flexible),
+    _ => false,
+  };
+
+  /// Whether the assigned row height contributes to the preferred width.
+  static bool _readsHeight(RenderBox child) {
+    final data = child.parentData! as TrackCellParentData;
+    return !data.positioned && (data.atHeight || (data.ratio != null && data.heightFraction != null));
   }
 
   /// Whether [child] takes a bare share of a width: what [_layOut] lays
@@ -1751,9 +1814,17 @@ int _indefiniteSpan((_Place, _Place) p) {
 (int, int) _spanAt(int position, int span) =>
     (position.clamp(_i16Min, _i16Max), (position + span).clamp(_i16Min, _i16Max));
 
-/// The item's own start and end lines, as its [TrackCell] states them.
+/// The item's own start and end lines, as its [TrackCell] states them. With
+/// an end and no start, a span of more than one track is the START's: it
+/// counts back from the end line, `grid-column: span 2 / 5` (css-grid-1 8.3,
+/// "If the placement contains two spans, remove the one contributed by the
+/// end": a span with a line at the other edge is definite).
 (_Place, _Place) _written(int? start, int? end, int span) => (
-  start == null ? const _Auto() : _Line(_clampI16(start >= 0 ? start + 1 : start - 1)),
+  start != null
+      ? _Line(_clampI16(start >= 0 ? start + 1 : start - 1))
+      : end != null && span > 1
+      ? _SpanOf(span > 65535 ? 65535 : span)
+      : const _Auto(),
   end != null
       ? _Line(_clampI16(end >= 0 ? end + 1 : end))
       // `span 0` is no span at all, and a negative one is one track.
@@ -2655,12 +2726,19 @@ class _Grid {
         .set(nodeSize.h)
         .map((s) => _clamp(s, nodeMin.h, nodeMax.h));
     final ownWidth = known.w ?? _clampN(nodeSize.w, nodeMin.w, nodeMax.w);
-    final asked = sizing || ownWidth != null
+    final atHeight = item.data.atHeight && known.h != null && ownWidth == null;
+    final asked = sizing || ownWidth != null || atHeight
         ? _Pair(
             ownWidth == null ? null : _fmax(0.0, ownWidth),
-            known.h == null || !sizing ? null : _fmax(0.0, known.h!),
+            known.h == null || (!sizing && !atHeight) ? null : _fmax(0.0, known.h!),
           )
         : const _Pair(null, null);
+    // Once the columns are sized, vertical contributions can already
+    // resolve percentage padding against the area (CSS Grid 1 §6.4).
+    // The item's own width may be only a fraction of that area.
+    if (item.child.parent case final RenderTracks host when sizing && item.data.room) {
+      host._offerRoom(item.child, parent.w ?? double.infinity);
+    }
     final measured = item.columnSubgrid != null && item.imposedColumns != null
         ? _subgridHeight(item, asked)
         : _measure(item.child, asked, (aw, ah), ratio);
@@ -3277,12 +3355,17 @@ class _Grid {
       final c = _outLines(d.column, d.columnEnd, d.columnSpan, explicitCols, cols);
       final r = _outLines(d.row, d.rowEnd, d.rowSpan, explicitRows, rows);
       final item = _Item(child, caches[child]!, d, (0, 0), (0, 0), -1, this);
+      final padding = config.containerPadding;
       _positionOut(
         item,
-        rtl ? (c.$2 == null ? 0.0 : _rtlEndEdge(columns, c.$2!)) : (c.$1 == null ? 0.0 : _startEdge(columns, c.$1!)),
-        rtl ? (c.$1 == null ? boxW : _rtlStartEdge(columns, c.$1!)) : (c.$2 == null ? boxW : _endEdge(columns, c.$2!)),
-        r.$1 == null ? 0.0 : _startEdge(rowTracks, r.$1!),
-        r.$2 == null ? boxH : _endEdge(rowTracks, r.$2!),
+        rtl
+            ? (c.$2 == null ? -padding.left : _rtlEndEdge(columns, c.$2!))
+            : (c.$1 == null ? -padding.left : _startEdge(columns, c.$1!)),
+        rtl
+            ? (c.$1 == null ? boxW + padding.right : _rtlStartEdge(columns, c.$1!))
+            : (c.$2 == null ? boxW + padding.right : _endEdge(columns, c.$2!)),
+        r.$1 == null ? -padding.top : _startEdge(rowTracks, r.$1!),
+        r.$2 == null ? boxH + padding.bottom : _endEdge(rowTracks, r.$2!),
       );
       placedOut.add(item);
     }
@@ -4385,14 +4468,18 @@ class _Grid {
     }
     var mode = _fallback(free, count, alignment);
     if (reversed) mode = _reverse(mode);
-    var at = count == 0 ? _offset(free, count, mode, true) : 0.0;
+    // Collapsed auto-fit tracks keep their grid lines (CSS Grid §7.2.3.2).
+    // If the physical first track collapsed, align its zero-width lines
+    // with the group before walking past them to the first occupied track.
+    final leadingCollapsed = tracks.length > 1 && tracks[reversed ? tracks.length - 2 : 1].collapsed;
+    var at = count == 0 || leadingCollapsed ? _offset(free, count, mode, true) : 0.0;
     var seen = false;
     // A gutter is at an even place whichever way the tracks are walked:
     // there is one more of them than there are tracks.
     for (var i = 0; i < tracks.length; i++) {
       final t = tracks[reversed ? tracks.length - 1 - i : i];
       final real = i.isOdd && !t.collapsed;
-      final offset = real ? _offset(free, count, mode, !seen) : 0.0;
+      final offset = real && (seen || !leadingCollapsed) ? _offset(free, count, mode, !seen) : 0.0;
       t.offset = at + offset;
       at = at + offset + t.base;
       if (real) seen = true;

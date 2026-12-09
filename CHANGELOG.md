@@ -1,3 +1,49 @@
+## 0.1.4
+
+- New widgets exported by `package:css_box/css_box.dart` (and render objects in
+  `package:css_box/rendering.dart`):
+  - `ClippedBackdropBlur`: keeps the full blur source when an ancestor clips a
+    backdrop filter.
+  - `FaceMetrics`: Blink-exact rounded vertical font metrics for `InlineFlow`
+    and `LineBox`.
+  - `Lifted`: paints a stacking context in a static flex item alongside its
+    line's positioned layer.
+  - `NaturalSize`: sizes a replaced box to its known natural dimensions before
+    decoding arrives.
+  - `SnappedBackground`, `SnappedClipRRect`, and `SnappedPicture`: snaps
+    coincident rectangular backgrounds, scaled fills/clips, and full-bleed
+    pictures to whole pixel edges (keeping at least 1px for sub-pixel fills).
+- Layout & text fidelity improvements:
+  - `LineBox`: rebreaks lines greedily in the actual room when a wide word
+    hangs past the room, and snaps painted baselines of uniform paragraphs.
+  - `InlineFlow`: omits empty fragments for hung trailing spaces, derives
+    struts from style + `FaceMetrics`, supports `vertical-lr` sideways Latin
+    line painting, and starts tracked text at the cluster origin.
+  - `FlexLine`: combines stated column height with percentage margins into the
+    margin box, resolves exterior flex-item percentage margins, resolves
+    percentage widths in absolutely positioned shrink-to-fit columns, sizes
+    wrapping columns to the longest run under a height limit, and lets items
+    grow past ratio-transferred cross maxima.
+  - `Tracks`: supports end-anchored spans without start, resolves `fr` tracks
+    for content-sized grids, counts `auto-repeat` against min-size, offers
+    grid area width while measuring auto rows, aligns collapsed `auto-fit`
+    lines, uses the padding edge for positioned automatic grid lines, and
+    resolves intrinsic widths at assigned row heights.
+  - `TableBox`: respects a width floor without ceiling and snaps collapsed
+    border half-widths on both edges.
+  - `PictureTile`, `Blend`, and `ShapeClip`: inset tile areas, clean edges for
+    single-pass tiles, visible overflow inside blend groups, and reference-box
+    polygon length comparisons.
+- Robustness fixes:
+  - `ScrollBox` / `RenderScrollPort`, `furthestEdge`, and `Sticky`: guard
+    non-finite extents and offsets when mounted inside an unbounded outer
+    scroll view so scroll extents and sticky shifts clamp cleanly to `0.0`
+    instead of producing `NaN`.
+  - `Compressible`: delegates finite-width `computeMinIntrinsicHeight` /
+    `computeMaxIntrinsicHeight` directly to `RenderRatioBox` /
+    `RenderAspectRatio` children so intrinsic queries match `performLayout`
+    bit-for-bit without sub-pixel rounding drift.
+
 ## 0.1.3
 
 - A face that loads after text was laid out lays the text out again in the

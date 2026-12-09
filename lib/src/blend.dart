@@ -59,8 +59,10 @@ class RenderBlend extends RenderProxyBox with ChildDryBaseline, KeptUnderHatch {
   @override
   void paint(PaintingContext context, Offset offset) {
     if (child == null || _opacity <= 0) return;
+    // The group includes visual overflow. A translated child can paint
+    // outside its parent's border box before it blends with the backdrop.
     context.canvas.saveLayer(
-      offset & size,
+      null,
       Paint()
         ..blendMode = _mode
         ..color = Color.fromRGBO(0, 0, 0, _opacity.clamp(0.0, 1.0)),

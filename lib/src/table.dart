@@ -973,7 +973,16 @@ class RenderTableBox extends RenderBox
   Size _layout(BoxConstraints constraints, {required bool dry}) {
     final columns = _columnCount;
     if (columns == 0) return constraints.constrain(Size.zero);
-    final (table, cols) = _widths(constraints.maxWidth, given: constraints.hasTightWidth);
+    // A FLOOR WITH NO CEILING IS THE WIDTH THE TABLE WAS GIVEN, AT LEAST: a
+    // `width: 100%` table under a [Spill] that lets it run past its box is
+    // as wide as the room, or as its columns' minimums where those are more
+    // (CSS 2.1 17.5.2) -- and its box is that wide, as Chrome reports it, not
+    // the room with the grid painted past it (h2f fixtures/states
+    // study3-try-na-0 e60: 405.5 in a 274 column).
+    final floorOnly = !constraints.hasBoundedWidth && constraints.minWidth > 0;
+    final (table, cols) = floorOnly
+        ? _widths(constraints.minWidth, given: true)
+        : _widths(constraints.maxWidth, given: constraints.hasTightWidth);
     final rowCount = _rowCount;
     final rows = [for (var i = 0; i < rowCount; i++) _Row()];
     for (var child = firstChild; child != null; child = _next(child)) {

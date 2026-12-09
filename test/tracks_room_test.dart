@@ -79,6 +79,26 @@ Future<void> _expect(WidgetTester tester, Widget grid, Map<String, Rect> chrome)
 Rect _r(double x, double y, double w, double h) => Rect.fromLTWH(x, y, w, h);
 
 void main() {
+  testWidgets('area-relative padding contributes to the auto row height', (tester) async {
+    await _expect(
+      tester,
+      _grid(408, [
+        TrackCell(
+          widthFraction: 0.5,
+          room: true,
+          child: Inset(
+            key: _k('padded'),
+            insets: EdgeInsets.zero,
+            shares: const EdgeInsets.all(0.03),
+            ofRoom: true,
+            child: const SizedBox.shrink(),
+          ),
+        ),
+      ]),
+      {'padded': _r(0, 0, 100, 12)},
+    );
+  });
+
   // In a 700px area the share sizes the item, 430 = 0.6 * 700 + 10, and in
   // a 364px one the floor does, 236.375 = 200 + 0.1 * 364: its padding is
   // 5% of the area either way, 35 and 18.2 -- where a share of the item's

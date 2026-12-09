@@ -307,4 +307,120 @@ void main() {
     expect(g[0].sublist(0, 2), [255, 255]);
     expect(b[0].sublist(0, 6), [0, 0, 255, 255, 0, 0]);
   });
+
+  // css-backgrounds-3 3.7: the tile is laid in the positioning area, the
+  // box `background-origin` names, and drawn out to the one
+  // `background-clip` names: a picture covering a padding box shows under a
+  // transparent border too (background-size-cover-002).
+  group('inset: the tile laid in an area inside the box', () {
+    RenderPictureTile inset(EdgeInsets e, {double? width = 4, double? height = 4, double x = 0, double y = 0, double? widthFactor, double? heightFactor}) =>
+        RenderPictureTile(
+          width: width,
+          height: height,
+          x: x,
+          y: y,
+          widthFactor: widthFactor,
+          heightFactor: heightFactor,
+          inset: e,
+          devicePixelRatio: 1,
+        );
+
+    test('placed from the area\'s corner', () {
+      expect(inset(const EdgeInsets.only(left: 10, top: 5)).tileOf(const Size(100, 50)), const Rect.fromLTWH(10, 5, 4, 4));
+    });
+
+    test('a position share is of the room the area leaves, not the box', () {
+      final t = inset(const EdgeInsets.fromLTRB(10, 5, 20, 15), x: 1, y: 1);
+      expect(t.tileOf(const Size(100, 50)), const Rect.fromLTWH(76, 31, 4, 4));
+    });
+
+    test('a size share is of the area', () {
+      final t = inset(const EdgeInsets.fromLTRB(10, 5, 20, 15), width: null, height: null, widthFactor: 1, heightFactor: 1);
+      expect(t.tileOf(const Size(100, 50)), const Rect.fromLTWH(10, 5, 70, 30));
+    });
+
+    test('a negative inset is an area bigger than the box', () {
+      final t = inset(const EdgeInsets.all(-2), width: null, height: null, widthFactor: 1, heightFactor: 1);
+      expect(t.tileOf(const Size(10, 10)), const Rect.fromLTWH(-2, -2, 14, 14));
+    });
+
+    test('NEGATIVE: no inset is the box itself', () {
+      expect(inset(EdgeInsets.zero, x: 1, y: 1).tileOf(const Size(100, 50)), const Rect.fromLTWH(96, 46, 4, 4));
+    });
+
+    testWidgets('drawn over the whole box, into the inset', (tester) async {
+      tester.view.physicalSize = const Size(16, 8);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _page(
+          const PictureTile(
+            width: 4,
+            height: 4,
+            inset: EdgeInsets.only(left: 3),
+            child: CustomPaint(painter: _Square(Color(0xFFFF0000))),
+          ),
+        ),
+      );
+      final g = await _green(tester);
+      // The tiles from x 3 in the area, and the one before them from -1: lit
+      // at 0 (in the inset), 3-4, 7-8 and 11; the page past the box at 12.
+      const lit = [0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 255, 255, 255, 255];
+      expect(g[0], lit);
+      expect(g[1], lit);
+    });
+  });
+
+  // A tile laid once along an axis ends at its own edge, solid: its picture
+  // is clamped there, not faded into the transparent outside, and nothing
+  // is drawn past it.
+  group('laid once', () {
+    Future<List<int>> redAt(WidgetTester tester, List<(int, int)> at) async {
+      final ro = tester.renderObject<RenderRepaintBoundary>(find.byKey(const Key('shot')));
+      final data = await tester.runAsync(() async {
+        final img = await ro.toImage();
+        return (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      });
+      final w = ro.size.width.round();
+      return [for (final (x, y) in at) data!.getUint8((y * w + x) * 4)];
+    }
+
+    testWidgets('a scaled raster keeps its first column solid', (tester) async {
+      tester.view.physicalSize = const Size(16, 8);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // 8192 wide: rasterised at 4096 and drawn twice as wide, filtered.
+      await tester.pumpWidget(
+        _page(
+          const PictureTile(width: 8192, height: 8, repeatX: false, repeatY: false, child: ColoredBox(color: Color(0xFF00FF00))),
+        ),
+      );
+      // Green with no red, at the tile's left edge as inside it.
+      expect(await redAt(tester, [(0, 4), (1, 4), (6, 4)]), [0, 0, 0]);
+    });
+
+    testWidgets('NEGATIVE: nothing is drawn past the tile along an axis it is laid once', (tester) async {
+      tester.view.physicalSize = const Size(16, 8);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _page(
+          const PictureTile(width: 8192, height: 4, repeatX: false, repeatY: false, child: ColoredBox(color: Color(0xFF00FF00))),
+        ),
+      );
+      // Rows 0..3 are the tile; rows 4..7 the white page under the box.
+      expect(await redAt(tester, [(3, 1), (3, 3), (3, 4), (3, 7)]), [0, 0, 255, 255]);
+    });
+
+    testWidgets('NEGATIVE: a repeated axis is still covered past the tile', (tester) async {
+      tester.view.physicalSize = const Size(16, 8);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _page(const PictureTile(width: 4, height: 4, repeatX: false, child: ColoredBox(color: Color(0xFF00FF00)))),
+      );
+      // Repeated down: rows 4..7 lit; laid once across: x 4.. white.
+      expect(await redAt(tester, [(1, 6), (5, 1)]), [0, 255]);
+    });
+  });
 }

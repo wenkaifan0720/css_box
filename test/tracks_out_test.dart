@@ -281,6 +281,63 @@ final _cases = <(String, double, Widget Function(), Map<String, Rect>)>[
 ];
 
 void main() {
+  testWidgets('an absolute area on collapsed auto-fit lines follows the aligned RTL grid', (tester) async {
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 220,
+            height: 100,
+            child: Tracks(
+              columns: const [
+                TrackSize.fit([TrackSize.fixed(40)]),
+              ],
+              children: [
+                TrackCell(width: 14, height: 20, child: _box('occupied')),
+                TrackCell(
+                  positioned: true,
+                  column: 1,
+                  columnEnd: 3,
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: _box('collapsed'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.getRect(find.byKey(const ValueKey('collapsed'))), const Rect.fromLTWH(180, 0, 0, 100));
+    expect(tester.getTopRight(find.byKey(const ValueKey('occupied'))).dx, 220);
+  });
+
+  testWidgets('an out-of-range absolute line uses the padding edge in RTL', (tester) async {
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 100,
+            height: 50,
+            child: Tracks(
+              containerPadding: const EdgeInsets.fromLTRB(5, 7, 13, 17),
+              columns: const [TrackSize.fixed(40)],
+              rows: const [TrackSize.fixed(20)],
+              children: [TrackCell(positioned: true, column: 0, columnEnd: 5, row: 4, child: _box('out'))],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.getTopLeft(find.byKey(const ValueKey('out'))), const Offset(100, -7));
+  });
+
   for (final (name, width, build, expected) in _cases) {
     testWidgets(name, (tester) async {
       tester.view.physicalSize = const Size(1440, 900);

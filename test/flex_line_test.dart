@@ -137,6 +137,41 @@ Widget box(String key, {double? width, double height = 10}) =>
     SizedBox(key: ValueKey(key), width: width, height: height);
 
 void main() {
+  testWidgets('positive flex space can break a ratio against a cross maximum', (tester) async {
+    await pump(
+      tester,
+      FlexLine(
+        children: [
+          FlexCell(grow: 1, ratio: 2, crossMax: 40, child: box('ratio', width: 0, height: 0)),
+          FlexCell(mainSize: 14, crossSize: 20, child: box('sibling')),
+        ],
+      ),
+      width: 120,
+      height: 60,
+    );
+    expect(sizeOf(tester, 'ratio'), const Size(106, 40));
+    expect(topLeftOf(tester, 'sibling').dx, 106);
+  });
+
+  testWidgets('an auto-height wrapping column uses the height of its longest run', (tester) async {
+    await pump(
+      tester,
+      FlexLine(
+        key: const ValueKey('column'),
+        direction: Axis.vertical,
+        wrap: true,
+        maxExtent: 100,
+        children: [
+          for (final key in ['a', 'b', 'c', 'd']) FlexCell(child: box(key, height: 38, width: 23)),
+        ],
+      ),
+      width: 120,
+      height: null,
+    );
+    expect(sizeOf(tester, 'column').height, 76);
+    expect(topLeftOf(tester, 'c').dy, 0);
+  });
+
   testWidgets('z is the order the items are painted in, and it moves nothing', (tester) async {
     final log = <String>[];
     Future<void> line(List<Widget> children) async {

@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 
 import 'balance.dart';
 import 'dry.dart';
+import 'face_metrics.dart';
 import 'han.dart';
 import 'paint_order.dart';
 import 'pretty.dart';
@@ -129,16 +130,28 @@ class VerticalAlign {
 class InlineFont {
   const InlineFont({
     required this.size,
-    required this.ascent,
-    required this.descent,
+    double? ascent,
+    double? descent,
     required this.lineHeight,
     double? xHeight,
-  }) : _xHeight = xHeight;
+    this.face,
+  }) : assert(face != null || (ascent != null && descent != null), 'a font states its ascent and descent, or its face'),
+       _ascent = ascent,
+       _descent = descent,
+       _xHeight = xHeight;
 
-  final double size, ascent, descent, lineHeight;
-  final double? _xHeight;
+  final double size, lineHeight;
+  final double? _ascent, _descent, _xHeight;
 
-  double get xHeight => _xHeight ?? size / 2;
+  /// The face whose metrics give the content area and the x-height at
+  /// [size] where they are not stated ([FaceMetrics]).
+  final FaceMetrics? face;
+
+  /// Over the baseline and under it: the content area.
+  double get ascent => _ascent ?? face!.ascentAt(size);
+  double get descent => _descent ?? face!.descentAt(size);
+
+  double get xHeight => _xHeight ?? face?.xHeightAt(size) ?? size / 2;
 
   /// The box's own line: its ascent with half the leading added over the
   /// baseline, the rest under it. Blink halves the leading on its 1/64 px
@@ -164,7 +177,7 @@ class InlineFont {
       ascent: ascent * k,
       descent: descent * k,
       lineHeight: lineHeight * k,
-      xHeight: _xHeight == null ? null : _xHeight * k,
+      xHeight: _xHeight == null && face == null ? null : xHeight * k,
     );
   }
 
@@ -175,10 +188,10 @@ class InlineFont {
       other.ascent == ascent &&
       other.descent == descent &&
       other.lineHeight == lineHeight &&
-      other._xHeight == _xHeight;
+      other.xHeight == xHeight;
 
   @override
-  int get hashCode => Object.hash(size, ascent, descent, lineHeight, _xHeight);
+  int get hashCode => Object.hash(size, ascent, descent, lineHeight, xHeight);
 }
 
 // ------------------------------------------------------------------ nodes
@@ -406,7 +419,8 @@ class InlineMark extends InlineNode {
 class InlineFlow extends StatelessWidget {
   const InlineFlow({
     super.key,
-    required this.font,
+    this.font,
+    this.face,
     this.style,
     this.textAlign = TextAlign.start,
     this.textIndent = 0,
@@ -417,13 +431,32 @@ class InlineFlow extends StatelessWidget {
     this.textDirection,
     this.ellipsis = false,
     this.ellipsisText = '\u2026',
+    this.maxLines,
     this.textWrap = TextWrapStyle.auto,
     this.textScaler,
     this.children = const [],
-  });
+  }) : assert(font != null || face != null, 'a flow states its font, or the face of the one its style says');
 
-  /// The block's font: the strut every line stands on.
-  final InlineFont font;
+  /// The block's font: the strut every line stands on. Null where [face]
+  /// gives it.
+  final InlineFont? font;
+
+  /// Where [font] is not stated, the face of the strut, whose size and line
+  /// height are the flow's style's (its [style] merged over the ambient
+  /// [DefaultTextStyle]): `fontSize`, and `height` times it, or the face's
+  /// own (`line-height: normal`) where the style says no height.
+  final FaceMetrics? face;
+
+  /// The strut under [style], the flow's style merged.
+  InlineFont _strut(TextStyle style) {
+    if (font case final f?) return f;
+    final size = style.fontSize ?? 14;
+    final line = switch (style.height) {
+      final h? => h * size,
+      null => face!.ascentAt(size) + face!.descentAt(size) + face!.lineGapAt(size),
+    };
+    return InlineFont(size: size, lineHeight: line, face: face);
+  }
 
   /// Merged over the ambient [DefaultTextStyle]; the runs' own styles are
   /// merged over it.
@@ -470,6 +503,12 @@ class InlineFlow extends StatelessWidget {
   /// (`NGLineTruncator`), and sets the full stops in whatever face draws
   /// them.
   final String ellipsisText;
+
+  /// Maximum number of line boxes kept before clamping (`-webkit-line-clamp`,
+  /// css-overflow-4 `block-ellipsis`). When the paragraph breaks into more
+  /// than [maxLines] lines, the flow's height ends at line [maxLines] and
+  /// that line ends with [ellipsisText].
+  final int? maxLines;
 
   /// `text-wrap-style` (css-text-4 6.2), as Blink's `ScoreLineBreaker`
   /// sets it: [TextWrapStyle.balance] re-breaks a paragraph of up to six
@@ -575,7 +614,7 @@ class _InlineFlowLayout extends MultiChildRenderObjectWidget {
   @override
   RenderInlineFlow createRenderObject(BuildContext context) => RenderInlineFlow(
     content: flow.children,
-    font: flow.font,
+    font: flow._strut(style),
     style: style,
     textAlign: flow.textAlign,
     textIndent: flow.textIndent,
@@ -586,6 +625,7 @@ class _InlineFlowLayout extends MultiChildRenderObjectWidget {
     textDirection: direction,
     ellipsis: flow.ellipsis,
     ellipsisText: flow.ellipsisText,
+    maxLines: flow.maxLines,
     textWrap: flow.textWrap,
     textScaler: textScaler,
   );
@@ -594,7 +634,7 @@ class _InlineFlowLayout extends MultiChildRenderObjectWidget {
   void updateRenderObject(BuildContext context, RenderInlineFlow renderObject) {
     renderObject
       ..content = flow.children
-      ..font = flow.font
+      ..font = flow._strut(style)
       ..style = style
       ..textAlign = flow.textAlign
       ..textIndent = flow.textIndent
@@ -605,6 +645,7 @@ class _InlineFlowLayout extends MultiChildRenderObjectWidget {
       ..textDirection = direction
       ..ellipsis = flow.ellipsis
       ..ellipsisText = flow.ellipsisText
+      ..maxLines = flow.maxLines
       ..textWrap = flow.textWrap
       ..textScaler = textScaler;
   }
@@ -2473,6 +2514,15 @@ class _Piece {
 }
 
 /// One inline box's fragment on one line: its border box.
+/// Whether [b], open at the end of [l], holds nothing on it but collapsible
+/// spaces, which hang off the line's end (or are already off it), and opens
+/// there with no margin, border or padding on its start side.
+bool _onlyHung(_Line l, _Box b) {
+  final opener = l.placed.indexWhere((q) => q.item.kind == _Kind.open && identical(q.item.box, b));
+  if (opener < 0 || b.margin.left != 0 || b.frame.left != 0) return false;
+  return l.placed.skip(opener + 1).every((q) => q.item.kind == _Kind.space && q.item.collapsible);
+}
+
 class _Fragment {
   _Fragment(this.box, this.rect, this.line);
   final _Box box;
@@ -2583,6 +2633,7 @@ class RenderInlineFlow extends RenderBox
     TextDirection textDirection = TextDirection.ltr,
     bool ellipsis = false,
     String ellipsisText = '\u2026',
+    int? maxLines,
     TextWrapStyle textWrap = TextWrapStyle.auto,
     TextScaler textScaler = TextScaler.noScaling,
   }) : _textScaler = textScaler,
@@ -2598,6 +2649,7 @@ class RenderInlineFlow extends RenderBox
        _textDirection = textDirection,
        _ellipsis = ellipsis,
        _ellipsisText = ellipsisText,
+       _maxLines = maxLines,
        _textWrap = textWrap;
 
   List<InlineNode> _content;
@@ -2687,6 +2739,14 @@ class RenderInlineFlow extends RenderBox
   set ellipsisText(String v) {
     if (v == _ellipsisText) return;
     _ellipsisText = v;
+    markNeedsLayout();
+  }
+
+  /// See [InlineFlow.maxLines].
+  int? _maxLines;
+  set maxLines(int? v) {
+    if (v == _maxLines) return;
+    _maxLines = v;
     markNeedsLayout();
   }
 
@@ -3048,6 +3108,42 @@ class RenderInlineFlow extends RenderBox
   }) {
     final n = greedy.length;
     final stop = end ?? items.length;
+    // The window: the whole paragraph to balance, the last four lines to
+    // make pretty -- where its last line is one short word.
+    var from = start, lines = n;
+    if (_textWrap == TextWrapStyle.pretty) {
+      final last = greedy.last;
+      final lastRoom = width - (n == 1 && opens ? _textIndent : 0);
+      final placed = last.placed;
+      // A break opportunity inside the line: after an item before its last
+      // word or atomic inline -- not the spaces or the forced break after it.
+      final lastContent = placed.lastIndexWhere((p) => p.item.kind == _Kind.word || p.item.kind == _Kind.atomic);
+      var breaksInside = false;
+      for (var j = 0; j < lastContent && !breaksInside; j++) {
+        breaksInside = placed[j].item.breakAfter;
+      }
+      // An atomic inline last before a forced break breaks after itself
+      // (Blink's `CanBreakInside` sees the break's result after it): Chrome
+      // 151 leaves `ahhabfh hda d` / `#` / `<br>` as it is, pretty, where it
+      // re-breaks the same paragraph ending on a word, or ending the block
+      // (probe_bal/brvar2.py).
+      if (end != null && lastContent >= 0 && placed[lastContent].item.kind == _Kind.atomic) breaksInside = true;
+      // A THIRD OF THE ROOM IN LAYOUTUNITS, the division cut down to 1/64
+      // px, against the line's width rounded up to them: Chrome 151 leaves
+      // `gpepf` (44.65625) last in 134px (a third 44.65625, not 44.667)
+      // as it is (probe_bal/sweep6.py Inter 94, c110).
+      if (!(_ceil64(last.content) < (lastRoom * 64 / 3).floorToDouble() / 64) || breaksInside) return null;
+      lines = math.min(RenderPretty.tail, n);
+    }
+    if (lines < n || !opens) {
+      // The window starts where its first line does, past end edges (and
+      // the spaces a line drops at its start).
+      from = items.indexOf(greedy[n - lines].placed.first.item);
+      if (from < 0) return null;
+      while (from < stop && items[from].kind == _Kind.close) {
+        from++;
+      }
+    }
     // x[i]: where item i starts, the items before it set as one line.
     final x = List<double>.filled(items.length + 1, 0);
     var w = 0.0, runBase = 0.0, runText = '';
@@ -3093,42 +3189,6 @@ class RenderInlineFlow extends RenderBox
       return x[k];
     }
 
-    // The window: the whole paragraph to balance, the last four lines to
-    // make pretty -- where its last line is one short word.
-    var from = start, lines = n;
-    if (_textWrap == TextWrapStyle.pretty) {
-      final last = greedy.last;
-      final lastRoom = width - (n == 1 && opens ? _textIndent : 0);
-      final placed = last.placed;
-      // A break opportunity inside the line: after an item before its last
-      // word or atomic inline -- not the spaces or the forced break after it.
-      final lastContent = placed.lastIndexWhere((p) => p.item.kind == _Kind.word || p.item.kind == _Kind.atomic);
-      var breaksInside = false;
-      for (var j = 0; j < lastContent && !breaksInside; j++) {
-        breaksInside = placed[j].item.breakAfter;
-      }
-      // An atomic inline last before a forced break breaks after itself
-      // (Blink's `CanBreakInside` sees the break's result after it): Chrome
-      // 151 leaves `ahhabfh hda d` / `#` / `<br>` as it is, pretty, where it
-      // re-breaks the same paragraph ending on a word, or ending the block
-      // (probe_bal/brvar2.py).
-      if (end != null && lastContent >= 0 && placed[lastContent].item.kind == _Kind.atomic) breaksInside = true;
-      // A THIRD OF THE ROOM IN LAYOUTUNITS, the division cut down to 1/64
-      // px, against the line's width rounded up to them: Chrome 151 leaves
-      // `gpepf` (44.65625) last in 134px (a third 44.65625, not 44.667)
-      // as it is (probe_bal/sweep6.py Inter 94, c110).
-      if (!(_ceil64(last.content) < (lastRoom * 64 / 3).floorToDouble() / 64) || breaksInside) return null;
-      lines = math.min(RenderPretty.tail, n);
-    }
-    if (lines < n || !opens) {
-      // The window starts where its first line does, past end edges (and
-      // the spaces a line drops at its start).
-      from = items.indexOf(greedy[n - lines].placed.first.item);
-      if (from < 0) return null;
-      while (from < stop && items[from].kind == _Kind.close) {
-        from++;
-      }
-    }
     // Candidates: the window's start, each break opportunity in it with a
     // word or atomic inline after it, its end.
     var lastContent = stop - 1;
@@ -3303,6 +3363,8 @@ class RenderInlineFlow extends RenderBox
     final ops = <_Op>[];
     final baselines = <double>[];
     final hidden = <int>{};
+    final clamped = _maxLines != null && _maxLines! > 0 && lines.length > _maxLines!;
+    final keptLines = clamped ? _maxLines! : lines.length;
     for (var li = 0; li < lines.length; li++) {
       final l = lines[li];
       final ind = li == 0 ? _textIndent : 0.0;
@@ -3477,12 +3539,24 @@ class RenderInlineFlow extends RenderBox
           }
         }
       }
-      // Boxes still open at the line's end get a fragment to it.
+      // Boxes still open at the line's end get a fragment to it -- BUT NOT
+      // A BOX THAT HOLDS NOTHING ON THE LINE BUT A SPACE HUNG OFF ITS END.
+      // Blink takes a collapsible space at the end of a line off it
+      // (css-text-3 4.1.3), and a box opened just before it, with no frame
+      // on that side, is left with nothing there and no fragment: a price's
+      // ` /mo` span after `$0.0076` wraps at its leading space, and Chrome
+      // reports it on the second line alone, where its fragment on the first
+      // made it two lines tall (fixtures/states pricing-visualizer e149).
       for (final e in openX.entries) {
         final b = e.key;
+        if (_onlyHung(l, b)) continue;
         addFragment(b, e.value, x, paintsAt(b));
       }
-      if (pass == _Pass.layout && _ellipsis && !rtl && l.avail.isFinite && ind + l.content > l.avail + 0.01) {
+      final blockEllipsisHere = clamped && li == keptLines - 1;
+      if (pass == _Pass.layout &&
+          !rtl &&
+          l.avail.isFinite &&
+          (blockEllipsisHere || (_ellipsis && ind + l.content > l.avail + 0.01))) {
         _ellipsize(l, pieces, firstPiece, lineAtoms, lineOps, hidden, baselineY);
       }
       // Tree order: carried boxes first (outermost first), then by where
@@ -3490,9 +3564,10 @@ class RenderInlineFlow extends RenderBox
       lineOps.sort((a, b) => a.$1.compareTo(b.$1));
       ops.addAll(lineOps.map((e) => e.$2));
     }
-    final last = lines.isEmpty ? null : lines.last;
+    final last = keptLines == 0 ? null : lines[keptLines - 1];
     final height = last == null ? 0.0 : last.y + last.height;
-    return _Laid(contentW, height, baselines, pieces, fragments, atomAt, ops, hidden: hidden);
+    final keptBaselines = clamped ? baselines.sublist(0, keptLines) : baselines;
+    return _Laid(contentW, height, keptBaselines, pieces, fragments, atomAt, ops, hidden: hidden);
   }
 
   /// LINE [l] ENDS ON AN ELLIPSIS (see [InlineFlow.ellipsis]), as Blink's
@@ -3825,6 +3900,12 @@ class RenderInlineFlow extends RenderBox
 
   // -- paint
 
+  // SkParagraph omits its half-letter-spacing line shift in cursive runs.
+  static final _cursiveScript = RegExp(
+    r'[\p{Script=Arabic}\p{Script=Hanifi_Rohingya}\p{Script=Mandaic}\p{Script=Mongolian}\p{Script=Nko}\p{Script=Phags_Pa}\p{Script=Syriac}]',
+    unicode: true,
+  );
+
   void _disposePainters() {
     for (final p in _painters ?? const <TextPainter>[]) {
       p.dispose();
@@ -3920,7 +4001,9 @@ class RenderInlineFlow extends RenderBox
           // baseline. Measured in the harness: Arial at 13px (11.98) drawn
           // from 0.5 down stands on 13, not 12.
           final b = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic).roundToDouble();
-          tp.paint(context.canvas, offset + op.box.shift + Offset(p.x, p.baseline - b));
+          final spacing = p.style.letterSpacing ?? 0;
+          final shift = spacing != 0 && !_cursiveScript.hasMatch(p.text) ? spacing / 2 : 0.0;
+          tp.paint(context.canvas, offset + op.box.shift + Offset(p.x - shift, p.baseline - b));
         case _AtomOp(:final atom):
           if (atom < kids.length) {
             final kid = kids[atom];

@@ -190,4 +190,38 @@ void mainSeam() {
       debugDisableShadows = true;
     }
   });
+
+  test('OuterShadow and InnerShadow interpolate smoothly via Decoration.lerp', () {
+    const a = OuterShadow(
+      shadows: [BoxShadow(color: Color(0x00000000), offset: Offset(0, 2), blurRadius: 4)],
+      borderRadius: BorderRadius.all(Radius.circular(8)),
+    );
+    const b = OuterShadow(
+      shadows: [BoxShadow(color: Color(0x80000000), offset: Offset(0, 10), blurRadius: 20)],
+      borderRadius: BorderRadius.all(Radius.circular(16)),
+    );
+    final mid = Decoration.lerp(a, b, 0.5) as OuterShadow;
+    expect(mid.shadows.single.offset, const Offset(0, 6));
+    expect(mid.shadows.single.blurRadius, 12);
+    expect(mid.borderRadius, const BorderRadius.all(Radius.circular(12)));
+
+    final fromEmpty = Decoration.lerp(const BoxDecoration(), b, 0.5) as OuterShadow;
+    expect(fromEmpty.shadows.single.offset, const Offset(0, 5));
+    expect(fromEmpty.shadows.single.blurRadius, 10);
+
+    const ia = InnerShadow(
+      shadows: [BoxShadow(color: Color(0x00000000), blurRadius: 2)],
+      inset: EdgeInsets.all(2),
+      borderRadius: BorderRadius.all(Radius.circular(4)),
+    );
+    const ib = InnerShadow(
+      shadows: [BoxShadow(color: Color(0x80000000), blurRadius: 10)],
+      inset: EdgeInsets.all(6),
+      borderRadius: BorderRadius.all(Radius.circular(12)),
+    );
+    final imid = Decoration.lerp(ia, ib, 0.5) as InnerShadow;
+    expect(imid.shadows.single.blurRadius, 6);
+    expect(imid.inset, const EdgeInsets.all(4));
+    expect(imid.borderRadius, const BorderRadius.all(Radius.circular(8)));
+  });
 }

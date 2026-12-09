@@ -62,6 +62,56 @@ class OuterShadow extends Decoration {
   @override
   bool get isComplex => true;
 
+  /// Linearly interpolates between two [OuterShadow] decorations.
+  static OuterShadow? lerp(OuterShadow? a, OuterShadow? b, double t) {
+    if (identical(a, b)) return a;
+    if (a == null) {
+      return OuterShadow(
+        shadows: BoxShadow.lerpList(null, b!.shadows, t) ?? const [],
+        borderRadius: b.borderRadius,
+        corners: b.corners,
+        shape: b.shape,
+      );
+    }
+    if (b == null) {
+      return OuterShadow(
+        shadows: BoxShadow.lerpList(a.shadows, null, t) ?? const [],
+        borderRadius: a.borderRadius,
+        corners: a.corners,
+        shape: a.shape,
+      );
+    }
+    if (t == 0.0) return a;
+    if (t == 1.0) return b;
+    if (a.corners != b.corners || a.shape != b.shape) {
+      return t < 0.5 ? a : b;
+    }
+    return OuterShadow(
+      shadows: BoxShadow.lerpList(a.shadows, b.shadows, t) ?? const [],
+      borderRadius: BorderRadius.lerp(a.borderRadius, b.borderRadius, t),
+      corners: a.corners,
+      shape: a.shape,
+    );
+  }
+
+  @override
+  Decoration? lerpFrom(Decoration? a, double t) {
+    if (a == null || (a is BoxDecoration && a == const BoxDecoration())) {
+      return OuterShadow.lerp(null, this, t);
+    }
+    if (a is OuterShadow) return OuterShadow.lerp(a, this, t);
+    return super.lerpFrom(a, t);
+  }
+
+  @override
+  Decoration? lerpTo(Decoration? b, double t) {
+    if (b == null || (b is BoxDecoration && b == const BoxDecoration())) {
+      return OuterShadow.lerp(this, null, t);
+    }
+    if (b is OuterShadow) return OuterShadow.lerp(this, b, t);
+    return super.lerpTo(b, t);
+  }
+
   @override
   bool operator ==(Object other) =>
       other is OuterShadow &&
@@ -196,6 +246,54 @@ class InnerShadow extends Decoration {
 
   @override
   bool get isComplex => true;
+
+  /// Linearly interpolates between two [InnerShadow] decorations.
+  static InnerShadow? lerp(InnerShadow? a, InnerShadow? b, double t) {
+    if (identical(a, b)) return a;
+    if (a == null) {
+      return InnerShadow(
+        shadows: BoxShadow.lerpList(null, b!.shadows, t) ?? const [],
+        inset: b.inset,
+        borderRadius: b.borderRadius,
+        corners: b.corners,
+      );
+    }
+    if (b == null) {
+      return InnerShadow(
+        shadows: BoxShadow.lerpList(a.shadows, null, t) ?? const [],
+        inset: a.inset,
+        borderRadius: a.borderRadius,
+        corners: a.corners,
+      );
+    }
+    if (t == 0.0) return a;
+    if (t == 1.0) return b;
+    if (a.corners != b.corners) return t < 0.5 ? a : b;
+    return InnerShadow(
+      shadows: BoxShadow.lerpList(a.shadows, b.shadows, t) ?? const [],
+      inset: EdgeInsets.lerp(a.inset, b.inset, t),
+      borderRadius: BorderRadius.lerp(a.borderRadius, b.borderRadius, t),
+      corners: a.corners,
+    );
+  }
+
+  @override
+  Decoration? lerpFrom(Decoration? a, double t) {
+    if (a == null || (a is BoxDecoration && a == const BoxDecoration())) {
+      return InnerShadow.lerp(null, this, t);
+    }
+    if (a is InnerShadow) return InnerShadow.lerp(a, this, t);
+    return super.lerpFrom(a, t);
+  }
+
+  @override
+  Decoration? lerpTo(Decoration? b, double t) {
+    if (b == null || (b is BoxDecoration && b == const BoxDecoration())) {
+      return InnerShadow.lerp(this, null, t);
+    }
+    if (b is InnerShadow) return InnerShadow.lerp(this, b, t);
+    return super.lerpTo(b, t);
+  }
 
   @override
   Path getClipPath(Rect rect, TextDirection textDirection) => Path()..addRRect(_edge(rect, textDirection));

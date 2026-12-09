@@ -46,6 +46,14 @@ void main() {
     expect(cut.getClip(const Size(100, 100)).getBounds(), const Rect.fromLTWH(0, 0, 100, 76));
   });
 
+  test('polygon length comparisons use the current width or height for each axis', () {
+    double cut(double extent) => (extent * 0.5 - 4).clamp(0, 1000);
+    final point = ClipPoint(resolveX: cut, resolveY: cut);
+    expect(point.at(const Size(6, 20)), const Offset(0, 6));
+    expect(point.at(const Size(30, 8)), const Offset(11, 0));
+    expect(PolygonClip([point]).shouldReclip(const PolygonClip([ClipPoint()])), isTrue);
+  });
+
   test('a ring between the border box and the content box, its inner corners brought in', () {
     const ring = RingClip(borderRadius: BorderRadius.all(Radius.circular(16)), inner: EdgeInsets.all(2));
     final path = ring.getClip(const Size(120, 60));

@@ -22,6 +22,7 @@
 library;
 
 export 'src/align.dart' show RenderAlignBox;
+export 'src/backdrop_blur.dart' show RenderClippedBackdropBlur;
 export 'src/balance.dart' show RenderBalance;
 export 'src/baseline.dart' show RenderEdgeBaseline, RenderLastBaseline, RenderMiddleBaseline, RenderTopBaseline;
 export 'src/blend.dart' show RenderBlend, RenderCanvasFiltered;
@@ -51,6 +52,8 @@ export 'src/inline_frame.dart' show RenderInlineFrame;
 export 'src/inline_frames.dart' show RenderInlineFrames;
 export 'src/inset.dart' show RenderInset, RoomHost;
 export 'src/layers.dart' show RenderLayers;
+export 'src/lifted.dart' show RenderLifted;
+export 'src/snapped_picture.dart' show RenderSnappedPicture;
 export 'src/linebox.dart' show RenderLineBox;
 export 'src/mask_layers.dart' show RenderMaskLayers;
 export 'src/multi_column.dart' show MultiColumnParentData, RenderMultiColumn;
@@ -59,6 +62,7 @@ export 'src/picture_tile.dart' show RenderPictureTile;
 export 'src/press_where_drawn.dart' show RenderPressWhereDrawn;
 export 'src/pretty.dart' show RenderPretty;
 export 'src/ratio.dart' show RenderRatioBox;
+export 'src/natural.dart' show RenderNaturalSize;
 export 'src/scroll.dart' show RenderScrollPort;
 export 'src/shrink.dart' show RenderShrinkWidth;
 export 'src/spill.dart' show RenderSpill;

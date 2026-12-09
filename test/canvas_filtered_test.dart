@@ -47,6 +47,21 @@ Future<(int, int, int) Function(int, int)> shoot(WidgetTester tester, Widget box
 final blur = ui.ImageFilter.blur(sigmaX: 2, sigmaY: 2, tileMode: TileMode.decal);
 
 void main() {
+  testWidgets('a group blends the visible overflow of its translated child', (tester) async {
+    final rgb = await shoot(
+      tester,
+      Blend(
+        mode: BlendMode.multiply,
+        child: Transform.translate(
+          offset: const Offset(20, 0),
+          child: const SizedBox(width: 40, height: 40, child: ColoredBox(color: red)),
+        ),
+      ),
+    );
+    expect(rgb(50, 20), (0, 0, 0), reason: 'red times green beyond the 40px group box');
+    expect(rgb(65, 20), (0, 255, 0));
+  });
+
   testWidgets('a filtered box in a blend is blended with the rest of the group', (tester) async {
     // Red multiplied into green is black, at the box's middle where the
     // blur leaves it red.

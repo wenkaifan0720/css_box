@@ -15,18 +15,26 @@ import 'gradient.dart' show OvalExtent;
 /// calc(100% - 24px)` is `ClipPoint(xShare: 1, y: -24, yShare: 1)`.
 @immutable
 class ClipPoint {
-  const ClipPoint({this.x = 0, this.xShare = 0, this.y = 0, this.yShare = 0});
+  const ClipPoint({this.x = 0, this.xShare = 0, this.y = 0, this.yShare = 0, this.resolveX, this.resolveY});
 
   final double x, xShare, y, yShare;
 
-  Offset at(Size size) => Offset(x + xShare * size.width, y + yShare * size.height);
+  /// Optional non-linear coordinates such as max(0px, 50% - 4px), resolved
+  /// against the reference box's width or height when the shape is painted.
+  final double Function(double extent)? resolveX, resolveY;
+
+  Offset at(Size size) => Offset(
+    resolveX?.call(size.width) ?? x + xShare * size.width,
+    resolveY?.call(size.height) ?? y + yShare * size.height,
+  );
 
   @override
   bool operator ==(Object other) =>
-      other is ClipPoint && other.x == x && other.xShare == xShare && other.y == y && other.yShare == yShare;
+      other is ClipPoint && other.x == x && other.xShare == xShare && other.y == y && other.yShare == yShare &&
+      other.resolveX == resolveX && other.resolveY == resolveY;
 
   @override
-  int get hashCode => Object.hash(x, xShare, y, yShare);
+  int get hashCode => Object.hash(x, xShare, y, yShare, resolveX, resolveY);
 }
 
 /// `clip-path: circle(r at x y)` (css-shapes-1 3.1.2): what of the box

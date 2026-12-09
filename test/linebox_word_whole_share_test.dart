@@ -24,7 +24,7 @@
 // with any other character in it (`v1.2.30`, which no line breaks inside
 // either) stays the paragraph's, and Skia breaks it where CSS would hang
 // it -- the lowerer boxes no paragraph with such a word past its room
-// (n1); the line box, whose lines are fewer (n2).
+// (n1); the line box, which keeps it whole and sets CSS's lines (n2).
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -278,9 +278,11 @@ void main() {
     expect(d.$1, greaterThan(1), reason: d.$2);
   });
 
-  testWidgets('NEGATIVE: the line box keeps the word whole by widening every line (n2)', (t) async {
-    // At 68 CSS sets the Japanese news site's headline in 6 lines; the line box lays the
-    // paragraph out at 151.34 and sets 4.
+  testWidgets('the line box keeps the word whole and sets the rest in the room (n2)', (t) async {
+    // At 68 CSS sets the Japanese news site's headline in 6 lines. The line
+    // box lays the paragraph out at 151.34 to keep the word whole, and sets
+    // the words in CSS's lines in the 68 (h2f PATCHES.md 1: it set 4, every
+    // line widened).
     const text = 'Explore incomprehensible AI Plays for every team';
     await t.pumpWidget(
       _host(
@@ -290,7 +292,7 @@ void main() {
         ),
       ),
     );
-    expect(t.getSize(find.byType(LineBox)).height, 4 * _lh);
+    expect(t.getSize(find.byType(LineBox)).height, 6 * _lh);
     await t.pumpWidget(_host(68, _whole(text, TextAlign.left, key: const ValueKey('p'))));
     expect(t.getSize(find.byKey(const ValueKey('p'))).height, 6 * _lh);
   });

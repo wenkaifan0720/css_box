@@ -18,6 +18,9 @@
 library;
 
 export 'src/align.dart' show AlignBox;
+export 'src/backdrop_blur.dart' show ClippedBackdropBlur;
+export 'src/snapped_background.dart' show SnappedBackground, SnappedClipRRect;
+export 'src/snapped_picture.dart' show SnappedPicture;
 export 'src/balance.dart' show Balance;
 export 'src/press_where_drawn.dart' show PressWhereDrawn;
 export 'src/pretty.dart' show Pretty;
@@ -36,11 +39,14 @@ export 'src/extent.dart' show DocumentExtent, FixedLayer;
 export 'src/filter.dart' show ColorMatrix;
 export 'src/inset.dart' show Inset;
 export 'src/layers.dart' show Layers;
+export 'src/lifted.dart' show Lifted;
 export 'src/outline.dart' show OutlineRing;
 export 'src/percent_corner.dart' show FractionalRadius, PaddingEdgeClip, PercentCornerBorder;
+export 'src/face_metrics.dart' show FaceMetrics;
 export 'src/linebox.dart' show GrownLine, LineBox;
 export 'src/mitered.dart' show MiteredBorder;
 export 'src/multi_column.dart' show MultiColumn;
+export 'src/natural.dart' show NaturalSize;
 export 'src/offset_span.dart' show OffsetSpan, OffsetSpans;
 export 'src/flex_line.dart' show FlexCell, FlexKeyword, FlexLine;
 export 'src/float_flow.dart' show FloatClear, FloatFlow, FloatSide, FloatSlot, FloatText, FloatWidth;

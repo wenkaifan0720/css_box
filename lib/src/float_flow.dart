@@ -37,6 +37,7 @@ import 'package:flutter/widgets.dart';
 import 'content.dart';
 import 'dry.dart';
 import 'han.dart';
+import 'inline_frames.dart';
 import 'offset_span.dart';
 
 /// Which side a [FloatSlot] is pushed to, out of the stack (`float`).
@@ -2571,6 +2572,10 @@ class RenderFloatText extends RenderBox
   /// offset: each line paints its piece of one moved ([_paintLine]).
   List<(int, int, Offset)> _moved = const [];
 
+  /// Where each [InlineFrameSpan] stands in the words, in span order
+  /// (CSS 2.1 Appendix E): each line paints its fragments under its text.
+  List<(int, int, InlineFrameSpan)> _frames = const [];
+
   /// How many code units a painter's text has before the words it was cut
   /// to start: the mark that sets their direction ([_painter]).
   final _leads = Expando<int>();
@@ -2607,10 +2612,13 @@ class RenderFloatText extends RenderBox
     var at = 0;
     var spaced = false;
     final moved = <(int, int, Offset)>[];
+    final frames = <(int, int, InlineFrameSpan)>[];
     TextSpan strip(TextSpan s, TextStyle inherited) {
       final style = s.style == null ? inherited : inherited.merge(s.style);
       if (_spacing(style)) spaced = true;
       final from = at;
+      final frameSlot = s is InlineFrameSpan ? frames.length : -1;
+      if (frameSlot >= 0) frames.add((from, from, s as InlineFrameSpan));
       String? text;
       final own = s.text;
       if (own != null) {
@@ -2641,6 +2649,7 @@ class RenderFloatText extends RenderBox
       ];
       final out = TextSpan(text: text, style: s.style, children: kids.isEmpty ? null : kids);
       if (s is OffsetSpan && s.offset != Offset.zero && at > from) moved.add((from, at, s.offset));
+      if (frameSlot >= 0) frames[frameSlot] = (from, at, s as InlineFrameSpan);
       if (kids.isNotEmpty) {
         var end = text?.length ?? 0;
         ends[out] = [for (final k in kids) end += k is TextSpan ? (ends[k]?.last ?? k.text?.length ?? 0) : 1];
@@ -2651,6 +2660,7 @@ class RenderFloatText extends RenderBox
     final root = _text;
     _words = root is TextSpan ? strip(root, _style) : const TextSpan(text: '');
     _moved = moved;
+    _frames = frames.where((f) => f.$2 > f.$1).toList();
     _plain = _words.toPlainText(includeSemanticsLabels: false);
     _bidi = _plain.codeUnits.any(_bidiUnit);
     _embedded = _plain.codeUnits.any(_embeddingUnit);
@@ -3245,8 +3255,11 @@ class RenderFloatText extends RenderBox
   (double, double) _measureLine(int from, int to) {
     var (above, below) = _extentOf(_style, strut: true);
     // The runs on the line, from the first that ends past its start: the
-    // runs, like the places below, are in the words' order.
+    // runs, like the places below, are in the words' order. Synthetic
+    // zero-height edge spacers (`edgeSpan`, `fontSize <= 0.02`) take only
+    // horizontal room and never inflate a line's vertical extent.
     for (var i = _firstRunPast(from); i < _runs.length && _runs[i].start < to; i++) {
+      if ((_runs[i].style.fontSize ?? 14.0) <= 0.02) continue;
       final (a, b) = _extentOf(_runs[i].style, strut: false);
       if (a > above) above = a;
       if (b > below) below = b;
@@ -3862,11 +3875,100 @@ class RenderFloatText extends RenderBox
     final laid = _laid;
     if (laid == null) return;
     _dims = laid.held;
-    for (final l in laid.lines) {
-      if (l.end <= l.start) continue;
-      final (tp, at) = _linePainter(l);
-      _paintLine(context.canvas, l, tp, offset + at);
-      tp.dispose();
+    if (_frames.isEmpty) {
+      for (final l in laid.lines) {
+        if (l.end <= l.start) continue;
+        final (tp, at) = _linePainter(l);
+        _paintLine(context.canvas, l, tp, offset + at);
+        tp.dispose();
+      }
+    } else {
+      final painted = <(_Line, TextPainter, Offset)>[];
+      for (final l in laid.lines) {
+        if (l.end <= l.start) continue;
+        final (tp, at) = _linePainter(l);
+        painted.add((l, tp, at));
+      }
+      final byLine = List<List<(InlineFrameSpan, Rect, Rect)>>.generate(painted.length, (_) => []);
+      final page = localToGlobal(Offset.zero);
+      double snap(double v) => (v + 0.5).floorToDouble();
+      final k = _k;
+      for (final (from, to, span) in _frames) {
+        final frags = <(int, Rect)>[];
+        for (var li = 0; li < painted.length; li++) {
+          final (l, tp, at) = painted[li];
+          final a = math.max(from, l.start);
+          var b = math.min(to, l.end);
+          if (b == l.end) {
+            while (b > a && _space(_unit(b - 1))) {
+              b--;
+            }
+          }
+          if (a >= b) continue;
+          final lead = _leads[tp] ?? 0;
+          final boxes = tp.getBoxesForSelection(
+            TextSelection(baseOffset: a - l.start + lead, extentOffset: b - l.start + lead),
+            boxHeightStyle: ui.BoxHeightStyle.max,
+          );
+          if (boxes.isEmpty) continue;
+          var left = boxes.first.left;
+          var right = boxes.first.right;
+          for (var j = 1; j < boxes.length; j++) {
+            if (boxes[j].left < left) left = boxes[j].left;
+            if (boxes[j].right > right) right = boxes[j].right;
+          }
+          final base = l.y - _shift.top + l.baseline;
+          frags.add((
+            li,
+            Rect.fromLTRB(
+              at.dx + left,
+              base - span.ascent * k - span.insets.top,
+              at.dx + right,
+              base + span.descent * k + span.insets.bottom,
+            ),
+          ));
+        }
+        if (frags.isEmpty) continue;
+        // Inset horizontal margins at the box's start and end edges, and snap
+        // every fragment edge to whole CSS pixels (css-break-3 5.4).
+        final snapped = <(int, Rect)>[];
+        for (var i = 0; i < frags.length; i++) {
+          final (li, r) = frags[i];
+          final isFirst = i == 0;
+          final isLast = i == frags.length - 1;
+          final insetL = _rtl ? (isLast ? span.margin.left : 0.0) : (isFirst ? span.margin.left : 0.0);
+          final insetR = _rtl ? (isFirst ? span.margin.right : 0.0) : (isLast ? span.margin.right : 0.0);
+          final g = Rect.fromLTRB(r.left + insetL, r.top, r.right - insetR, r.bottom).shift(page);
+          final box = Rect.fromLTRB(snap(g.left), snap(g.top), snap(g.right), snap(g.bottom)).shift(-page);
+          snapped.add((li, box));
+        }
+        // Stitch all fragments end to end for `box-decoration-break: slice`.
+        final totalW = snapped.fold(0.0, (t, f) => t + f.$2.width);
+        var before = 0.0;
+        final order = _rtl ? snapped.reversed : snapped;
+        for (final (li, box) in order) {
+          final strip = Rect.fromLTWH(box.left - before, box.top, totalW, box.height);
+          before += box.width;
+          byLine[li].add((span, box, strip));
+        }
+      }
+      final canvas = context.canvas;
+      for (var li = 0; li < painted.length; li++) {
+        for (final (span, box, strip) in byLine[li]) {
+          if (box.isEmpty) continue;
+          final painter = span.decoration.createBoxPainter();
+          final s = strip.shift(offset);
+          canvas
+            ..save()
+            ..clipRect(box.shift(offset));
+          painter.paint(canvas, s.topLeft, ImageConfiguration(size: s.size, textDirection: _textDirection));
+          canvas.restore();
+          painter.dispose();
+        }
+        final (l, tp, at) = painted[li];
+        _paintLine(canvas, l, tp, offset + at);
+        tp.dispose();
+      }
     }
     var child = firstChild;
     while (child != null) {

@@ -126,6 +126,43 @@ final _cases = <(String, TrackCell, Rect)>[
 const _tolerance = 0.02;
 
 void main() {
+  for (final nestedGrid in [false, true]) {
+    testWidgets('a grid row resolves a percentage-height descendant before sizing its item ($nestedGrid)', (
+      tester,
+    ) async {
+      const inside = SizedBox(key: ValueKey('inner'));
+      final middle = nestedGrid
+          ? const Tracks(children: [TrackCell(ratio: 1.5, heightFraction: 0.5, child: inside)])
+          : const FlexLine(
+              direction: Axis.vertical,
+              children: [FlexCell(ratio: 1.5, mainSizeFraction: 0.5, widthFromHeight: true, child: inside)],
+            );
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 180,
+              height: 40,
+              child: Tracks(
+                justify: CellAlign.start,
+                children: [
+                  TrackCell(
+                    atHeight: true,
+                    child: ShrinkWidth(key: const ValueKey('middle'), atHeight: true, child: middle),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.getSize(find.byKey(const ValueKey('middle'))), const Size(30, 40));
+      expect(tester.getSize(find.byKey(const ValueKey('inner'))), const Size(30, 20));
+    });
+  }
+
   for (final (name, cell, expected) in _cases) {
     testWidgets(name, (tester) async {
       await tester.pumpWidget(
