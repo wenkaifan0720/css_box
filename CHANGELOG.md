@@ -1,3 +1,15 @@
+## 0.1.6
+
+- Add `package:css_box/runtime.dart`, a separate opt-in library exporting
+  standalone runtime helpers for CSS-derived Flutter pages without polluting
+  `package:css_box/css_box.dart`:
+  - Interaction & animation: `Interact`, `FocusWithin`, `FocusState`,
+    `KeyframeDriver`, `unfocus`.
+  - Form controls: `FormOverlay`, `HtmlTextInput`, `HtmlRangeInput`,
+    `HtmlSelect`, `HtmlSelectValue`.
+  - Routing & responsive context helpers: `RouteHandler`, `RouteScope`,
+    `DarkScheme`, `ResponsiveContext`, `ResponsiveWidth`.
+
 ## 0.1.5
 
 - Bug fixes from the `0.1.4` audit:

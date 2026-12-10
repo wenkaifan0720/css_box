@@ -67,7 +67,7 @@ Map<String, Set<String>?> _shows(String library) => {
         : null,
 };
 
-const _libraries = ['css_box.dart', 'rendering.dart', 'bands.dart'];
+const _libraries = ['css_box.dart', 'rendering.dart', 'bands.dart', 'runtime.dart'];
 
 bool _renderLayer(String name) => name.startsWith('Render') || name.endsWith('ParentData');
 
