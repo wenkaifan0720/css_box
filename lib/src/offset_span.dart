@@ -54,7 +54,9 @@ class OffsetSpan extends TextSpan {
   RenderComparison compareTo(InlineSpan other) {
     final result = super.compareTo(other);
     if (result == RenderComparison.layout || other is! OffsetSpan || other.offset == offset) return result;
-    return result == RenderComparison.metadata || result == RenderComparison.identical ? RenderComparison.paint : result;
+    return result == RenderComparison.metadata || result == RenderComparison.identical
+        ? RenderComparison.paint
+        : result;
   }
 
   @override

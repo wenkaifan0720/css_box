@@ -679,7 +679,9 @@ class RenderPictureTile extends RenderProxyBox with ChildDryBaseline, KeptUnderH
     final box = Rect.fromLTRB(offset.dx + left, offset.dy + top, offset.dx + right, offset.dy + bottom);
     // A hole is the colour where the picture is NOT: all of the box past a
     // tile laid once, so the picture fades out into it there.
-    final drawn = _hole ? box : _cut(box, Offset(offset.dx + left + tile.left, offset.dy + top + tile.top) & cell, rx, ry);
+    final drawn = _hole
+        ? box
+        : _cut(box, Offset(offset.dx + left + tile.left, offset.dy + top + tile.top) & cell, rx, ry);
     if (drawn == null) return;
     final once = _hole ? TileMode.decal : TileMode.clamp;
     final paint = Paint()
@@ -736,6 +738,15 @@ class RenderPictureTile extends RenderProxyBox with ChildDryBaseline, KeptUnderH
       _live.layer = null;
       return;
     }
+    final rect = Rect.fromLTRB(offset.dx + left, offset.dy + top, offset.dx + right, offset.dy + bottom);
+    final origin = Offset(offset.dx + left + tile.left, offset.dy + top + tile.top);
+    final rx = _spaceX ? spacing.$1 != null : _repeatX;
+    final ry = _spaceY ? spacing.$2 != null : _repeatY;
+    if (!_hole && _cut(rect, origin & cell, rx, ry) == null) {
+      _live.layer = null;
+      _stale = false;
+      return;
+    }
     final pw = _raster(cell.width * _dpr).clamp(1, 1 << 12), ph = _raster(cell.height * _dpr).clamp(1, 1 << 12);
     final layer = _live.layer ??= _TileLayer();
     final fresh = layer.firstChild == null || layer.drawn?.cell != cell;
@@ -744,10 +755,10 @@ class RenderPictureTile extends RenderProxyBox with ChildDryBaseline, KeptUnderH
       pw: pw,
       ph: ph,
       luminance: _luminance,
-      rect: Rect.fromLTRB(offset.dx + left, offset.dy + top, offset.dx + right, offset.dy + bottom),
-      origin: Offset(offset.dx + left + tile.left, offset.dy + top + tile.top),
-      rx: _spaceX ? spacing.$1 != null : _repeatX,
-      ry: _spaceY ? spacing.$2 != null : _repeatY,
+      rect: rect,
+      origin: origin,
+      rx: rx,
+      ry: ry,
       quality: (pw - cell.width * _dpr).abs() < 1e-6 && (ph - cell.height * _dpr).abs() < 1e-6
           ? FilterQuality.none
           : FilterQuality.low,
@@ -839,6 +850,13 @@ class _TileLayer extends ContainerLayer {
   @override
   void addToScene(ui.SceneBuilder builder) {
     final d = drawn!;
+    final covered = d.hole ? d.rect : RenderPictureTile._cut(d.rect, d.origin & d.cell, d.rx, d.ry);
+    if (covered == null) {
+      _picture?.dispose();
+      _picture = null;
+      engineLayer = null;
+      return;
+    }
     final inner = ui.SceneBuilder()
       ..pushTransform(Matrix4.diagonal3Values(d.pw / d.cell.width, d.ph / d.cell.height, 1).storage);
     addChildrenToScene(inner);
@@ -863,8 +881,7 @@ class _TileLayer extends ContainerLayer {
       );
     if (d.color case final c?) paint.colorFilter = ColorFilter.mode(c, d.hole ? BlendMode.srcOut : BlendMode.srcIn);
     final recorder = ui.PictureRecorder();
-    final covered = d.hole ? d.rect : RenderPictureTile._cut(d.rect, d.origin & d.cell, d.rx, d.ry);
-    if (covered != null) Canvas(recorder).drawRect(covered, paint);
+    Canvas(recorder).drawRect(covered, paint);
     _picture?.dispose();
     _picture = recorder.endRecording();
     image.dispose();

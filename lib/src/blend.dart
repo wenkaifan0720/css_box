@@ -56,18 +56,40 @@ class RenderBlend extends RenderProxyBox with ChildDryBaseline, KeptUnderHatch {
     markNeedsPaint();
   }
 
+  static bool _preservesTransparent(BlendMode mode) => switch (mode) {
+    BlendMode.clear ||
+    BlendMode.src ||
+    BlendMode.srcIn ||
+    BlendMode.dstIn ||
+    BlendMode.srcOut ||
+    BlendMode.dstATop ||
+    BlendMode.modulate => false,
+    _ => true,
+  };
+
   @override
   void paint(PaintingContext context, Offset offset) {
     if (child == null || _opacity <= 0) return;
-    // The group includes visual overflow. A translated child can paint
-    // outside its parent's border box before it blends with the backdrop.
-    context.canvas.saveLayer(
-      null,
-      Paint()
-        ..blendMode = _mode
-        ..color = Color.fromRGBO(0, 0, 0, _opacity.clamp(0.0, 1.0)),
-    );
+    final paint = Paint()
+      ..blendMode = _mode
+      ..color = Color.fromRGBO(0, 0, 0, _opacity.clamp(0.0, 1.0));
+    if (_preservesTransparent(_mode)) {
+      // CSS mix-blend-mode modes leave transparent source pixels untouched, so
+      // an unbounded layer preserves visual overflow (shadows, translated
+      // children) without disturbing pixels outside the box.
+      context.canvas.saveLayer(null, paint);
+      super.paint(context, offset);
+      context.canvas.restore();
+      return;
+    }
+    // Destructive Porter-Duff modes replace transparent source pixels across
+    // the active clip on restore, so clip and bound the layer to this box.
+    final bounds = offset & size;
+    context.canvas.save();
+    context.canvas.clipRect(bounds);
+    context.canvas.saveLayer(bounds, paint);
     super.paint(context, offset);
+    context.canvas.restore();
     context.canvas.restore();
   }
 }

@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 
 /// A face's vertical metrics in its own units (its `unitsPerEm`), as a
 /// browser on macOS reads them: `hhea`'s ascender, descender and line gap,
-/// and OS/2's x-height. [LineBox] and [InlineFont] place a line's baseline
+/// and OS/2's x-height. `LineBox` and `InlineFont` place a line's baseline
 /// by them at the text's size, rounded as Blink rounds them, so a page
 /// states each face once rather than its pixels at every size.
 @immutable
@@ -14,7 +14,8 @@ class FaceMetrics {
     this.lineGap = 0,
     this.xHeight,
     this.macTaller = false,
-  });
+  }) : assert(unitsPerEm > 0),
+       assert(ascent >= 0 && descent >= 0);
 
   final int unitsPerEm;
 

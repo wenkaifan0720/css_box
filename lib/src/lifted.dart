@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart' show internal;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'blend.dart';
+
 /// Paints [child] after the items of the nearest FlexLine that takes lifted
 /// boxes (`FlexLine.liftScope`) rather than inside the boxes round it,
 /// which keep their own paint.
@@ -18,8 +20,8 @@ import 'package:flutter/widgets.dart';
 /// under the black circle. Layout and hit testing are where [child] is.
 ///
 /// It paints where it is where nothing takes it: no such line over it, a
-/// repaint boundary between it and the line, or a transform other than a
-/// translation between them.
+/// repaint boundary, clip, compositing/canvas effect group, or a transform
+/// other than a translation between them.
 class Lifted extends SingleChildRenderObjectWidget {
   const Lifted({super.key, this.z = 1, super.child});
 
@@ -56,11 +58,19 @@ class RenderLifted extends RenderProxyBox {
     super.paint(context, offset);
   }
 
-  /// The scope over this box, through no repaint boundary.
+  /// The scope over this box, through no repaint boundary, clip, or
+  /// compositing/canvas effect group.
   LiftScope? _scope() {
-    for (var p = parent; p != null; p = p.parent) {
+    RenderObject child = this;
+    for (var p = parent; p != null; child = p, p = p.parent) {
       if (p is LiftScope && p._open) return p;
-      if (p.isRepaintBoundary) return null;
+      if (p.isRepaintBoundary ||
+          p.alwaysNeedsCompositing ||
+          p.describeApproximatePaintClip(child) != null ||
+          p is RenderBlend ||
+          p is RenderCanvasFiltered) {
+        return null;
+      }
     }
     return null;
   }
@@ -84,9 +94,19 @@ mixin LiftScope on RenderBox {
   }
 
   /// Paints this box's children with [paintChildren], then the lifted boxes
-  /// they hold, by [Lifted.z].
-  void paintLifting(PaintingContext context, Offset offset, void Function() paintChildren) {
-    if (!takesLifts) return paintChildren();
+  /// they hold by [Lifted.z] (CSS 2.1 Appendix E step 8), then any positive-z
+  /// items via [paintAbove] (step 9).
+  void paintLifting(
+    PaintingContext context,
+    Offset offset,
+    void Function() paintChildren, {
+    void Function()? paintAbove,
+  }) {
+    if (!takesLifts) {
+      paintChildren();
+      paintAbove?.call();
+      return;
+    }
     _lifted.clear();
     _open = true;
     try {
@@ -94,18 +114,20 @@ mixin LiftScope on RenderBox {
     } finally {
       _open = false;
     }
-    if (_lifted.isEmpty) return;
-    final order = [for (final (i, b) in _lifted.indexed) (b.z, i, b)]
-      ..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
-    for (final (_, _, box) in order) {
-      final at = MatrixUtils.getAsTranslation(box.getTransformTo(this))!;
-      box._lifting = true;
-      try {
-        box.paint(context, offset + at);
-      } finally {
-        box._lifting = false;
+    if (_lifted.isNotEmpty) {
+      final order = [for (final (i, b) in _lifted.indexed) (b.z, i, b)]
+        ..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+      for (final (_, _, box) in order) {
+        final at = MatrixUtils.getAsTranslation(box.getTransformTo(this))!;
+        box._lifting = true;
+        try {
+          box.paint(context, offset + at);
+        } finally {
+          box._lifting = false;
+        }
       }
+      _lifted.clear();
     }
-    _lifted.clear();
+    paintAbove?.call();
   }
 }

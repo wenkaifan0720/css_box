@@ -19,7 +19,7 @@ import 'package:flutter/widgets.dart';
 /// min-content width is its natural one too, as a picture's is in CSS.
 class NaturalSize extends SingleChildRenderObjectWidget {
   const NaturalSize({super.key, required this.width, required this.height, super.child})
-    : assert(width >= 0 && height >= 0);
+    : assert(width >= 0 && width < double.infinity && height >= 0 && height < double.infinity);
 
   /// The picture's natural width and height.
   final double width, height;
@@ -36,8 +36,10 @@ class NaturalSize extends SingleChildRenderObjectWidget {
 class RenderNaturalSize extends RenderProxyBox {
   RenderNaturalSize(this._natural, [RenderBox? child]) : super(child);
 
+  Size get natural => _natural;
   Size _natural;
   set natural(Size value) {
+    assert(value.width.isFinite && value.height.isFinite && value.width >= 0 && value.height >= 0);
     if (value == _natural) return;
     _natural = value;
     markNeedsLayout();
@@ -59,6 +61,10 @@ class RenderNaturalSize extends RenderProxyBox {
 
   @override
   Size computeDryLayout(BoxConstraints constraints) => _sizeFor(constraints);
+
+  @override
+  double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) =>
+      child?.getDryBaseline(BoxConstraints.tight(_sizeFor(constraints)), baseline);
 
   @override
   void performLayout() {

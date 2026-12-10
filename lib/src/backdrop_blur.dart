@@ -29,12 +29,14 @@ class RenderClippedBackdropBlur extends RenderProxyBox with ChildDryBaseline, Ke
   double get sigma => _sigma;
   set sigma(double value) {
     if (_sigma == value) return;
+    final wasActive = _sigma > 0;
     _sigma = value;
+    if (wasActive != (_sigma > 0)) markNeedsCompositingBitsUpdate();
     markNeedsPaint();
   }
 
   @override
-  bool get alwaysNeedsCompositing => true;
+  bool get alwaysNeedsCompositing => _sigma > 0;
 
   @override
   void paint(PaintingContext context, Offset offset) {
@@ -91,12 +93,6 @@ class _BackdropLayer extends ContainerLayer {
   _BackdropLayer(this.box);
   final RenderClippedBackdropBlur box;
   Offset offset = Offset.zero;
-  static const _copy = ColorFilter.matrix([
-    1, 0, 0, 0, 0, //
-    0, 1, 0, 0, 0, //
-    0, 0, 1, 0, 0, //
-    0, 0, 0, 1, 0,
-  ]);
 
   // An ancestor may scroll or transform a retained repaint boundary without
   // repainting this widget. Resolve the visible area when building the scene.
@@ -106,27 +102,37 @@ class _BackdropLayer extends ContainerLayer {
   @override
   void addToScene(ui.SceneBuilder builder) {
     final m = box._captureTransform(offset);
-    final capture = m == null ? _copy : ui.ImageFilter.matrix(m.storage);
-    engineLayer = builder.pushBackdropFilter(capture, oldLayer: engineLayer as ui.BackdropFilterEngineLayer?);
+    if (m == null) {
+      engineLayer = builder.pushBackdropFilter(
+        ui.ImageFilter.blur(sigmaX: box.sigma, sigmaY: box.sigma, tileMode: TileMode.mirror),
+        oldLayer: engineLayer as ui.BackdropFilterEngineLayer?,
+      );
+      addChildrenToScene(builder);
+      builder.pop();
+      return;
+    }
+    engineLayer = builder.pushBackdropFilter(
+      ui.ImageFilter.matrix(m.storage),
+      oldLayer: engineLayer as ui.BackdropFilterEngineLayer?,
+    );
     // Fit the entire input into the surface the clip made available. Blur
     // in that coordinate system, then map the pixels back before painting
     // the child. This leaves the Gaussian's extent in CSS pixels unchanged.
     final blur = builder.pushBackdropFilter(
       ui.ImageFilter.blur(
-        sigmaX: box.sigma * (m?.entry(0, 0) ?? 1),
-        sigmaY: box.sigma * (m?.entry(1, 1) ?? 1),
+        sigmaX: box.sigma * m.entry(0, 0),
+        sigmaY: box.sigma * m.entry(1, 1),
         tileMode: TileMode.mirror,
       ),
       blendMode: BlendMode.src,
     );
-    final expand = m == null
-        ? null
-        : builder.pushBackdropFilter(ui.ImageFilter.matrix(Matrix4.inverted(m).storage), blendMode: BlendMode.src);
+    final expand = builder.pushBackdropFilter(
+      ui.ImageFilter.matrix(Matrix4.inverted(m).storage),
+      blendMode: BlendMode.src,
+    );
     addChildrenToScene(builder);
-    if (expand != null) {
-      builder.pop();
-      expand.dispose();
-    }
+    builder.pop();
+    expand.dispose();
     builder.pop();
     blur.dispose();
     builder.pop();

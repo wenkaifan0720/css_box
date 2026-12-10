@@ -4,6 +4,8 @@ library;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'dry.dart';
+
 /// Paints [child], a picture, as Blink paints a replaced element's image:
 /// on whole logical pixels before device scaling.
 ///
@@ -21,7 +23,9 @@ import 'package:flutter/widgets.dart';
 /// box. The box is as big as [child] is under its constraints. Layout and
 /// hit testing keep their fractional values; only the paint moves, by a
 /// fraction of a pixel. It paints unsnapped under a transform other than a
-/// translation.
+/// translation. Snapping is resolved at paint time against the global
+/// translation, so an ancestor repaint boundary that moves by a fraction
+/// without repainting keeps the painted snap until repainted.
 class SnappedPicture extends SingleChildRenderObjectWidget {
   const SnappedPicture({
     super.key,
@@ -99,15 +103,29 @@ class RenderSnappedPicture extends RenderProxyBox {
       _picture = Rect.zero;
       return;
     }
-    child.layout(constraints, parentUsesSize: true);
-    size = child.size;
-    _picture = Offset.zero & size;
     final natural = _natural;
-    if (natural == null || natural.isEmpty || size.isEmpty) return;
+    if (natural == null || natural.isEmpty) {
+      child.layout(constraints, parentUsesSize: true);
+      size = child.size;
+      _picture = Offset.zero & size;
+      return;
+    }
+    // Size from dry layout (keeping a layout-cache dependency so child-driven
+    // resizes still mark this box dirty past its tight relayout boundary),
+    // then perform one tight layout at the fitted picture rect.
+    size = constraints.isTight ? constraints.biggest : guardedSize(child, () => child.getDryLayout(constraints));
+    _picture = Offset.zero & size;
+    if (size.isEmpty) {
+      child.layout(BoxConstraints.tight(size));
+      return;
+    }
     // The whole picture's rect, as paintImage maps the part of it it shows
     // (source) onto the part of the box it fills (destination).
     final fitted = applyBoxFit(_fit, natural, size);
-    if (fitted.source.isEmpty || fitted.destination.isEmpty) return;
+    if (fitted.source.isEmpty || fitted.destination.isEmpty) {
+      child.layout(BoxConstraints.tight(size));
+      return;
+    }
     final shown = _alignment.inscribe(fitted.destination, Offset.zero & size);
     final from = _alignment.inscribe(fitted.source, Offset.zero & natural);
     final kx = shown.width / from.width, ky = shown.height / from.height;

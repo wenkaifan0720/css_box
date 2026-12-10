@@ -1166,6 +1166,35 @@ class RenderTracks extends RenderBox
   bool get _stacked => _children.any((c) => (c.parentData! as TrackCellParentData).z != 0);
 
   @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final pad = _config.containerPadding;
+    if (pad == EdgeInsets.zero) return super.hitTest(result, position: position);
+    final bounds = Rect.fromLTRB(-pad.left, -pad.top, size.width + pad.right, size.height + pad.bottom);
+    if (!bounds.contains(position)) return false;
+    if (size.contains(position)) {
+      if (hitTestChildren(result, position: position) || hitTestSelf(position)) {
+        result.add(BoxHitTestEntry(this, position));
+        return true;
+      }
+      return false;
+    }
+    for (final child in (_stacked ? _painted() : _children).reversed) {
+      final data = child.parentData! as TrackCellParentData;
+      if (!data.positioned) continue;
+      final hit = result.addWithPaintOffset(
+        offset: data.offset,
+        position: position,
+        hitTest: (r, p) => child.hitTest(r, position: p),
+      );
+      if (hit) {
+        result.add(BoxHitTestEntry(this, position));
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
     if (!_stacked) return defaultHitTestChildren(result, position: position);
     for (final child in _painted().reversed) {

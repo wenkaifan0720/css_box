@@ -18,6 +18,9 @@ const _minSide = 4 / 64;
 
 /// Clips overflow at the rounded padding edge used by a CSS background.
 /// The rounded corners remain antialiased when the straight edges snap.
+/// Snapping is resolved at paint time against the global translation, so an
+/// ancestor repaint boundary that moves by a fraction without repainting keeps
+/// the painted snap until repainted.
 class SnappedClipRRect extends SingleChildRenderObjectWidget {
   const SnappedClipRRect({super.key, required this.borderRadius, super.child});
 
@@ -58,7 +61,11 @@ class _RenderSnappedClip extends RenderProxyBox {
     }
     final rect = _bounds;
     layer = context.pushClipRRect(
-      needsCompositing, offset, rect, _radius.toRRect(rect), super.paint,
+      needsCompositing,
+      offset,
+      rect,
+      _radius.toRRect(rect),
+      super.paint,
       clipBehavior: Clip.antiAlias,
       oldLayer: layer as ClipRRectLayer?,
     );
@@ -67,6 +74,9 @@ class _RenderSnappedClip extends RenderProxyBox {
 
 /// Paints an axis-aligned CSS background on whole logical pixel edges.
 /// Layout, child paint offsets and hit testing retain their original bounds.
+/// Snapping is resolved at paint time against the global translation, so an
+/// ancestor repaint boundary that moves by a fraction without repainting keeps
+/// the painted snap until repainted.
 class SnappedBackground extends DecoratedBox {
   const SnappedBackground({
     super.key,
@@ -198,8 +208,9 @@ class _SnappedPainter extends BoxPainter {
     final bounds = origin & configuration.size!;
     final rect = _snapRect(bounds);
     if (!rect.isEmpty) {
-      _painterFor(_snapBorder(bounds))
-          .paint(canvas, offset + shift + (rect.topLeft - origin), configuration.copyWith(size: rect.size));
+      _painterFor(
+        _snapBorder(bounds),
+      ).paint(canvas, offset + shift + (rect.topLeft - origin), configuration.copyWith(size: rect.size));
     }
   }
 

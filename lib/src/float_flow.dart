@@ -3867,7 +3867,13 @@ class RenderFloatText extends RenderBox
       tp.paint(canvas, at);
       return;
     }
-    paintMoved(canvas, at, (at & tp.size).inflate(tp.size.longestSide + 1e4), pieces, (by) => tp.paint(canvas, at + by));
+    paintMoved(
+      canvas,
+      at,
+      (at & tp.size).inflate(tp.size.longestSide + 1e4),
+      pieces,
+      (by) => tp.paint(canvas, at + by),
+    );
   }
 
   @override

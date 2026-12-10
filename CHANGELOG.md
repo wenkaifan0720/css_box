@@ -1,3 +1,40 @@
+## 0.1.5
+
+- Bug fixes from the `0.1.4` audit:
+  - `PictureTile`: fix `StateError("PictureRecorder did not start recording.")`
+    during compositing when a composited child's non-repeating tile lies
+    outside the painted rect; short-circuit `_paintLive` and
+    `_TileLayer.addToScene` when nothing is covered.
+  - `SnappedPicture`: size `natural` pictures from dry layout instead of
+    laying the child out twice, so child-driven resizes propagate past the
+    tight relayout boundary.
+  - `LineBox`: hit-test horizontal rebroken paragraphs through their moved
+    word bands (matching `paint`), relayout on sub-1/64 `lineHeight` updates
+    when `face` is set, scale `face` struts with `TextScaler`, and include
+    `strutStyle`/`locale`/`textHeightBehavior`/`textWidthBasis` +
+    `systemFontsDidChange` in the rebreak cache.
+  - `Lifted` & `FlexLine`: stop lifting across ancestor clips and
+    compositing/canvas effect groups (`Clip*`, `Blend`, `CanvasFiltered`,
+    `ColorFiltered`, etc.), and paint lifted boxes below positive-`z` flex
+    items (CSS 2.1 Appendix E step 8 before step 9).
+  - `Tracks`: override `hitTest` when `containerPadding` is non-zero so
+    positioned items placed against the padding edge receive taps.
+  - `Blend`: keep unbounded `saveLayer(null, ...)` for CSS `mix-blend-mode`
+    modes (preserving visual overflow) while bounding destructive Porter-Duff
+    modes (`clear`, `src`, `srcIn`, `dstIn`, `srcOut`, `dstATop`, `modulate`)
+    to the box.
+  - `ClippedBackdropBlur`: set `alwaysNeedsCompositing => sigma > 0` (calling
+    `markNeedsCompositingBitsUpdate` on `0` transitions) and drop the redundant
+    identity backdrop-filter pass when unclipped.
+  - `InlineFlow`: preserve `FaceMetrics` in `InlineFont._scaledBy`, respect
+    RTL start edges in `_onlyHung`, and add `RenderInlineFlow.maxLines` getter.
+  - `FlexLine`: fold vertical percentage margins into `min` alongside stated
+    height and `max` in column margin-box layout.
+  - `NaturalSize`: override `computeDryBaseline` with tight fitted constraints,
+    assert finite non-negative dimensions, and expose `RenderNaturalSize.natural`.
+  - Formatting & docs: formatted `lib/` with `dart format`, documented
+    paint-time snapping semantics on `Snapped*`, and corrected `0.1.4` notes.
+
 ## 0.1.4
 
 - New widgets exported by `package:css_box/css_box.dart` (and render objects in
@@ -7,7 +44,7 @@
   - `FaceMetrics`: Blink-exact rounded vertical font metrics for `InlineFlow`
     and `LineBox`.
   - `Lifted`: paints a stacking context in a static flex item alongside its
-    line's positioned layer.
+    line's positioned layer (`FlexLine.liftScope`).
   - `NaturalSize`: sizes a replaced box to its known natural dimensions before
     decoding arrives.
   - `SnappedBackground`, `SnappedClipRRect`, and `SnappedPicture`: snaps
@@ -15,25 +52,31 @@
     pictures to whole pixel edges (keeping at least 1px for sub-pixel fills).
 - Layout & text fidelity improvements:
   - `LineBox`: rebreaks lines greedily in the actual room when a wide word
-    hangs past the room, and snaps painted baselines of uniform paragraphs.
+    hangs past the room, snaps painted baselines of uniform paragraphs, adds
+    `LineBox.face` and `LineBox.reverseLines` (for `vertical-lr` sideways Latin
+    line painting).
   - `InlineFlow`: omits empty fragments for hung trailing spaces, derives
-    struts from style + `FaceMetrics`, supports `vertical-lr` sideways Latin
-    line painting, and starts tracked text at the cluster origin.
+    struts from style + `FaceMetrics` (note: `InlineFlow.font` became nullable
+    `InlineFont?`), adds `InlineFlow.maxLines` and `InlineFont.face`, and
+    starts tracked text at the cluster origin.
   - `FlexLine`: combines stated column height with percentage margins into the
-    margin box, resolves exterior flex-item percentage margins, resolves
-    percentage widths in absolutely positioned shrink-to-fit columns, sizes
-    wrapping columns to the longest run under a height limit, and lets items
-    grow past ratio-transferred cross maxima.
+    margin box, adds `FlexCell.marginShare` and `FlexCell.widthFromHeight`,
+    resolves percentage widths in absolutely positioned shrink-to-fit columns,
+    sizes wrapping columns to the longest run under a height limit, and lets
+    items grow past ratio-transferred cross maxima.
   - `Tracks`: supports end-anchored spans without start, resolves `fr` tracks
-    for content-sized grids, counts `auto-repeat` against min-size, offers
-    grid area width while measuring auto rows, aligns collapsed `auto-fit`
-    lines, uses the padding edge for positioned automatic grid lines, and
-    resolves intrinsic widths at assigned row heights.
-  - `TableBox`: respects a width floor without ceiling and snaps collapsed
-    border half-widths on both edges.
-  - `PictureTile`, `Blend`, and `ShapeClip`: inset tile areas, clean edges for
-    single-pass tiles, visible overflow inside blend groups, and reference-box
-    polygon length comparisons.
+    for content-sized grids, counts `auto-repeat` against min-size, adds
+    `Tracks.minWidth`, `Tracks.minHeight`, `Tracks.containerPadding`, and
+    `TrackCell.atHeight`, offers grid area width while measuring auto rows,
+    aligns collapsed `auto-fit` lines, uses the padding edge for positioned
+    automatic grid lines, and resolves intrinsic widths at assigned row heights.
+  - `TableBox`: lays out at a width floor without ceiling (behaviour change
+    from max-content under `minWidth > 0, maxWidth = infinity`) and snaps
+    collapsed border half-widths on both edges.
+  - `OuterShadow` & `InnerShadow`: add `lerp`, `lerpFrom`, and `lerpTo`.
+  - `PictureTile`, `Blend`, and `ShapeClip`: add `PictureTile.inset`, clean
+    edges for single-pass tiles, visible overflow inside blend groups, and
+    `ClipPoint.resolveX`/`resolveY` reference-box polygon comparisons.
 - Robustness fixes:
   - `ScrollBox` / `RenderScrollPort`, `furthestEdge`, and `Sticky`: guard
     non-finite extents and offsets when mounted inside an unbounded outer

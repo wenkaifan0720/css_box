@@ -30,8 +30,13 @@ class ClipPoint {
 
   @override
   bool operator ==(Object other) =>
-      other is ClipPoint && other.x == x && other.xShare == xShare && other.y == y && other.yShare == yShare &&
-      other.resolveX == resolveX && other.resolveY == resolveY;
+      other is ClipPoint &&
+      other.x == x &&
+      other.xShare == xShare &&
+      other.y == y &&
+      other.yShare == yShare &&
+      other.resolveX == resolveX &&
+      other.resolveY == resolveY;
 
   @override
   int get hashCode => Object.hash(x, xShare, y, yShare, resolveX, resolveY);

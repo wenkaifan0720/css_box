@@ -170,10 +170,19 @@ class InlineFont {
   /// where nothing scales.
   InlineFont _scaledBy(TextScaler scaler) {
     if (scaler == TextScaler.noScaling || size <= 0) return this;
-    final k = scaler.scale(size) / size;
+    final scaledSize = scaler.scale(size);
+    final k = scaledSize / size;
     if (k == 1) return this;
+    if (face case final f? when _ascent == null && _descent == null) {
+      return InlineFont(
+        size: scaledSize,
+        face: f,
+        lineHeight: lineHeight * k,
+        xHeight: _xHeight == null ? null : _xHeight * k,
+      );
+    }
     return InlineFont(
-      size: size * k,
+      size: scaledSize,
       ascent: ascent * k,
       descent: descent * k,
       lineHeight: lineHeight * k,
@@ -2517,9 +2526,11 @@ class _Piece {
 /// Whether [b], open at the end of [l], holds nothing on it but collapsible
 /// spaces, which hang off the line's end (or are already off it), and opens
 /// there with no margin, border or padding on its start side.
-bool _onlyHung(_Line l, _Box b) {
+bool _onlyHung(_Line l, _Box b, {bool rtl = false}) {
   final opener = l.placed.indexWhere((q) => q.item.kind == _Kind.open && identical(q.item.box, b));
-  if (opener < 0 || b.margin.left != 0 || b.frame.left != 0) return false;
+  final startMargin = rtl ? b.margin.right : b.margin.left;
+  final startFrame = rtl ? b.frame.right : b.frame.left;
+  if (opener < 0 || startMargin != 0 || startFrame != 0) return false;
   return l.placed.skip(opener + 1).every((q) => q.item.kind == _Kind.space && q.item.collapsible);
 }
 
@@ -2743,6 +2754,7 @@ class RenderInlineFlow extends RenderBox
   }
 
   /// See [InlineFlow.maxLines].
+  int? get maxLines => _maxLines;
   int? _maxLines;
   set maxLines(int? v) {
     if (v == _maxLines) return;
@@ -3549,7 +3561,7 @@ class RenderInlineFlow extends RenderBox
       // made it two lines tall (fixtures/states pricing-visualizer e149).
       for (final e in openX.entries) {
         final b = e.key;
-        if (_onlyHung(l, b)) continue;
+        if (_onlyHung(l, b, rtl: rtl)) continue;
         addFragment(b, e.value, x, paintsAt(b));
       }
       final blockEllipsisHere = clamped && li == keptLines - 1;

@@ -1642,6 +1642,7 @@ class RenderFlexLine extends RenderBox
     if (!_row && item.ratioOut != EdgeInsets.zero) {
       final m = _mainSum(item.ratioOut);
       if (item.statedMain != null) item.statedMain = math.max(item.statedMain! + m, 0.0);
+      if (item.min != null) item.min = math.max(item.min! + m, 0.0);
       if (item.max != null) item.max = math.max(item.max! + m, 0.0);
     }
     item.statedCross = _resolve(data.crossSize, data.crossSizeFraction, shareCross);
@@ -2505,12 +2506,31 @@ class RenderFlexLine extends RenderBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    paintLifting(context, offset, () {
-      if (!_stacked) return defaultPaint(context, offset);
-      for (final child in _painted()) {
+    if (!_stacked) {
+      paintLifting(context, offset, () => defaultPaint(context, offset));
+      return;
+    }
+    final painted = _painted();
+    var positive = painted.length;
+    for (var i = 0; i < painted.length; i++) {
+      if ((painted[i].parentData! as FlexLineParentData).z > 0) {
+        positive = i;
+        break;
+      }
+    }
+    void drawRange(int start, int end) {
+      for (var i = start; i < end; i++) {
+        final child = painted[i];
         context.paintChild(child, (child.parentData! as FlexLineParentData).offset + offset);
       }
-    });
+    }
+
+    paintLifting(
+      context,
+      offset,
+      () => drawRange(0, positive),
+      paintAbove: positive < painted.length ? () => drawRange(positive, painted.length) : null,
+    );
   }
 
   @override

@@ -154,7 +154,8 @@ typedef GrownLine = ({List<TextStyle> styles, double lineHeight, double ascent})
 typedef _Lines = ({double height, double drop, double below, List<double> moves, List<double> tops});
 
 /// The render object behind [LineBox].
-class RenderLineBox extends RenderProxyBox with DryLastBaseline, PassesBaseline, KeptUnderHatch {
+class RenderLineBox extends RenderProxyBox
+    with DryLastBaseline, PassesBaseline, KeptUnderHatch, RelayoutWhenSystemFontsChangeMixin {
   RenderLineBox({
     bool keepWords = true,
     bool reverseLines = false,
@@ -237,8 +238,9 @@ class RenderLineBox extends RenderProxyBox with DryLastBaseline, PassesBaseline,
   double? _lineHeight;
   set lineHeight(double? v) {
     final g = _onGrid(v);
+    final givenChanged = v != _givenLine;
     _givenLine = v;
-    if (g == _lineHeight) return;
+    if (g == _lineHeight && (!givenChanged || _face == null)) return;
     _lineHeight = g;
     markNeedsLayout();
   }
@@ -323,7 +325,8 @@ class RenderLineBox extends RenderProxyBox with DryLastBaseline, PassesBaseline,
     if (_ascent case final a?) return a;
     final f = _face, line = _givenLine, c = child;
     if (f == null || line == null || c is! RenderParagraph) return null;
-    return f.baselineIn(line, c.text.style?.fontSize ?? kDefaultFontSize);
+    final fontSize = c.textScaler.scale(c.text.style?.fontSize ?? kDefaultFontSize);
+    return f.baselineIn(line, fontSize);
   }
 
   /// See [LineBox.grown].
@@ -1491,7 +1494,10 @@ class RenderLineBox extends RenderProxyBox with DryLastBaseline, PassesBaseline,
         _boxesOnly(room.maxWidth)?.$1 ??
         _dryExact(room)?.$1 ??
         _dryGrown(room)?.height ??
-        _box(_rebroken(constraints.maxWidth, room)?.height ?? s.height, dryBaselineOf(child, room, TextBaseline.alphabetic)).$1;
+        _box(
+          _rebroken(constraints.maxWidth, room)?.height ?? s.height,
+          dryBaselineOf(child, room, TextBaseline.alphabetic),
+        ).$1;
     return constraints.constrain(Size(s.width, high));
   }
 
@@ -1582,8 +1588,9 @@ class RenderLineBox extends RenderProxyBox with DryLastBaseline, PassesBaseline,
   /// 18.390625; Apple's two pixels of Helvetica ascent) is painted put
   /// back, however little.
   double get _painted {
-    if (child case RenderParagraph(text: TextSpan(children: null || []))
-        when _offset != 0 && _face != null && _ascent == null && _grown == null) {
+    if (child case RenderParagraph(
+      text: TextSpan(children: null || []),
+    ) when _offset != 0 && _face != null && _ascent == null && _grown == null) {
       // FaceMetrics places the CSS baseline at an integral offset. Skia
       // paints at floor(nativeBaseline + .5), before translating the line.
       // The difference to that painted baseline is ceil(layoutDrop - .5).
@@ -1679,7 +1686,28 @@ class RenderLineBox extends RenderProxyBox with DryLastBaseline, PassesBaseline,
   List<double>? _moves;
   List<double>? _tops;
   _Rebroken? _rebrokenLaid;
-  ((InlineSpan, TextScaler, TextAlign, double, double, double?), _Rebroken?)? _rebrokenKept;
+  (
+    (
+      InlineSpan,
+      TextScaler,
+      TextAlign,
+      StrutStyle?,
+      Locale?,
+      TextHeightBehavior?,
+      TextWidthBasis,
+      double,
+      double,
+      double?,
+    ),
+    _Rebroken?,
+  )?
+  _rebrokenKept;
+
+  @override
+  void systemFontsDidChange() {
+    _rebrokenKept = null;
+    super.systemFontsDidChange();
+  }
 
   void _readLines(RenderBox child, bool exact) {
     _lines = 0;
@@ -1747,16 +1775,17 @@ class RenderLineBox extends RenderProxyBox with DryLastBaseline, PassesBaseline,
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
     final child = this.child;
     if (child == null) return false;
-    if (_rebrokenLaid case final rebroken? when _reverseLines && !needsCompositing) {
-      final origin = Offset(_across, _painted + size.height - rebroken.paintedHeight);
+    if (_rebrokenLaid case final rebroken? when !needsCompositing) {
+      final origin = Offset(_across, _painted + (_reverseLines ? size.height - rebroken.paintedHeight : 0));
       for (final (band, shift) in rebroken.pieces.reversed) {
         final at = origin + shift;
-        if (band.contains(position - at)) {
-          return result.addWithPaintOffset(
-            offset: at,
-            position: position,
-            hitTest: (r, p) => child.hitTest(r, position: p),
-          );
+        if (band.contains(position - at) &&
+            result.addWithPaintOffset(
+              offset: at,
+              position: position,
+              hitTest: (r, p) => child.hitTest(r, position: p),
+            )) {
+          return true;
         }
       }
       return false;
@@ -1811,7 +1840,10 @@ class RenderLineBox extends RenderProxyBox with DryLastBaseline, PassesBaseline,
         ? (exact.$1, exact.$2)
         : grown != null
         ? (grown.height, grown.drop)
-        : _box(rebroken?.height ?? child.size.height, child.getDistanceToBaseline(TextBaseline.alphabetic, onlyReal: true));
+        : _box(
+            rebroken?.height ?? child.size.height,
+            child.getDistanceToBaseline(TextBaseline.alphabetic, onlyReal: true),
+          );
     // A LINE OF NOTHING BUT BOXES IS ONE NUMBER, ASKED OR LAID OUT. Before
     // layout its height is worked out as CSS sizes it ([_boxesOnly]), in
     // doubles; laid out it is read off the boxes Skia placed, in floats --
@@ -1866,7 +1898,18 @@ class RenderLineBox extends RenderProxyBox with DryLastBaseline, PassesBaseline,
     if (!child.softWrap || child.maxLines != null || child.overflow == TextOverflow.ellipsis) return null;
     if (child.childCount > 0 || child.textDirection != TextDirection.ltr) return null;
     final told = _told;
-    final key = (child.text, child.textScaler, child.textAlign, width, room.maxWidth, told);
+    final key = (
+      child.text,
+      child.textScaler,
+      child.textAlign,
+      child.strutStyle,
+      child.locale,
+      child.textHeightBehavior,
+      child.textWidthBasis,
+      width,
+      room.maxWidth,
+      told,
+    );
     final kept = _rebrokenKept;
     if (kept != null &&
         identical(kept.$1.$1, key.$1) &&
@@ -1874,7 +1917,11 @@ class RenderLineBox extends RenderProxyBox with DryLastBaseline, PassesBaseline,
         kept.$1.$3 == key.$3 &&
         kept.$1.$4 == key.$4 &&
         kept.$1.$5 == key.$5 &&
-        kept.$1.$6 == key.$6) {
+        kept.$1.$6 == key.$6 &&
+        kept.$1.$7 == key.$7 &&
+        kept.$1.$8 == key.$8 &&
+        kept.$1.$9 == key.$9 &&
+        kept.$1.$10 == key.$10) {
       return kept.$2;
     }
     final plain = child.text.toPlainText(includeSemanticsLabels: false);
