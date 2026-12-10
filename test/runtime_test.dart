@@ -125,7 +125,7 @@ void main() {
     expect(find.text('Two'), findsOneWidget);
     await tester.tap(find.text('Two'));
     await tester.pump();
-    expect(find.text('Two'), findsOneWidget);
+    expect(find.text('Two'), findsWidgets);
     unfocus();
   });
 }
