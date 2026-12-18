@@ -926,21 +926,34 @@ class RenderTracks extends RenderBox
 
   // ------------------------------------------------------------ intrinsics
 
+  T _preservingRooms<T>(T Function() run) {
+    final saved = Map<RenderBox, double>.of(_rooms);
+    try {
+      return run();
+    } finally {
+      _rooms
+        ..clear()
+        ..addAll(saved);
+    }
+  }
+
   double _intrinsic(_Space width, _Space height, bool horizontal) {
     final key = 'i$width,$height,$horizontal';
     final known = _answers[key];
     if (known is double) return known;
     final grid = _grid;
     final atHeight = horizontal && height.isDefinite && _children.any(_readsHeight);
-    final v = grid
-        .run(
-          known: _Pair(null, atHeight ? height.value : null),
-          parent: _Pair(width.option, height.option),
-          available: (width, height),
-          min: _Pair(_config.minWidth, _config.minHeight),
-          measure: horizontal ? _Measure.horizontal : _Measure.vertical,
-        )
-        .size;
+    final v = _preservingRooms(
+      () => grid
+          .run(
+            known: _Pair(null, atHeight ? height.value : null),
+            parent: _Pair(width.option, height.option),
+            available: (width, height),
+            min: _Pair(_config.minWidth, _config.minHeight),
+            measure: horizontal ? _Measure.horizontal : _Measure.vertical,
+          )
+          .size,
+    );
     final out = horizontal ? v.w : v.h;
     // No box has an infinite intrinsic size: content is finite.
     final answer = out.isFinite ? out : 0.0;
@@ -1047,17 +1060,12 @@ class RenderTracks extends RenderBox
     final key = '${constraints.minWidth},${constraints.maxWidth},${constraints.minHeight},${constraints.maxHeight}';
     final known = _answers['b$key'] ?? (baselines ? null : _answers['s$key']);
     if (known is (Size, double?)) return known;
-    final saved = Map<RenderBox, double>.of(_rooms);
-    try {
+    return _preservingRooms(() {
       final (size, baseline, _) = _layOut(constraints, baselines: baselines);
       final out = (size, baseline);
       _answers['${baselines ? 'b' : 's'}$key'] = out;
       return out;
-    } finally {
-      _rooms
-        ..clear()
-        ..addAll(saved);
-    }
+    });
   }
 
   @override

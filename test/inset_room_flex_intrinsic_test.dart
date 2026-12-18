@@ -714,4 +714,49 @@ void main() {
     final b300 = room.getDryBaseline(const BoxConstraints(maxWidth: 300), TextBaseline.alphabetic)!;
     expect(b300 - b200, closeTo(10.0, 1e-6));
   });
+
+  testWidgets('Tracks intrinsic query preserves live room width for subsequent tight Inset-only relayout', (
+    tester,
+  ) async {
+    Widget tree(double topShare) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 300,
+          height: 100,
+          child: Tracks(
+            key: const ValueKey('fixed_grid'),
+            columns: const [TrackSize.px(300)],
+            rows: const [TrackSize.px(100)],
+            children: [
+              TrackCell(
+                room: true,
+                width: 50,
+                height: 100,
+                child: Inset(
+                  insets: EdgeInsets.zero,
+                  shares: EdgeInsets.only(top: topShare),
+                  ofRoom: true,
+                  child: const AspectRatio(key: ValueKey('cell_aspect'), aspectRatio: 0.5, child: SizedBox.shrink()),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(tree(0.1));
+    // 10% of 300px column = 30px top inset -> child starts at dy = 30, height = 70.
+    expect(tester.getTopLeft(find.byKey(const ValueKey('cell_aspect'))).dy, closeTo(30.0, 1e-6));
+
+    // Intrinsic query must restore live _rooms[cell] = 300 instead of leaving infinity behind.
+    final grid = tester.renderObject<RenderBox>(find.byKey(const ValueKey('fixed_grid')));
+    grid.getMaxIntrinsicWidth(double.infinity);
+
+    // Mutate only the tight Inset's top share 10% -> 20%: must resolve 20% * 300 = 60px, not 0px.
+    await tester.pumpWidget(tree(0.2));
+    expect(tester.getTopLeft(find.byKey(const ValueKey('cell_aspect'))).dy, closeTo(60.0, 1e-6));
+  });
 }
