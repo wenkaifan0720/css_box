@@ -1,3 +1,16 @@
+## 0.1.7
+
+- `RenderInset`, `FlexLine`, `Tracks`, `Shrink`, and dry-layout walkers:
+  - Restore room-aware intrinsic width reporting and parent dependency coupling
+    in `RenderInset` (`computeMinIntrinsicWidth`/`computeMaxIntrinsicWidth`) and
+    restore the previous room offer after `computeDryLayout` so subsequent
+    queries and layouts cannot observe stale room state.
+  - Wire fresh dry-layout, dry-baseline, and height walkers across `FlexLine`,
+    `Tracks`, `Shrink`, and `Content`, clearing actual baselines under
+    `KeptUnderHatch` to avoid stale dry caches.
+  - Scope and preserve live `Tracks._rooms` (including nested subgrids) across
+    intrinsic and subgrid sizing queries.
+
 ## 0.1.6
 
 - Add `package:css_box/runtime.dart`, a separate opt-in library exporting
