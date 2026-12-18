@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'dry.dart';
+import 'inset.dart' show freshMaxIntrinsicWidth, freshMinIntrinsicWidth;
 
 /// Shrink-to-fit: `min(max(min-content, room), max-content)`.
 ///
@@ -225,13 +226,13 @@ class RenderShrinkWidth extends RenderProxyBox with DryLastBaseline, AsksGuarded
       } else if (slot && constraints.hasBoundedWidth) {
         final offered = constraints.maxWidth;
         final laid = child.getDryLayout(BoxConstraints(maxWidth: offered)).width;
-        final asked = child.getMaxIntrinsicWidth(at);
+        final asked = freshMaxIntrinsicWidth(child, at);
         wanted = laid < offered ? math.max(laid, asked) : asked;
       } else {
-        wanted = child.getMaxIntrinsicWidth(at);
+        wanted = freshMaxIntrinsicWidth(child, at);
       }
       if (!constraints.hasBoundedWidth) return constraints.constrainWidth(wanted.isFinite ? wanted : 0.0);
-      final least = _floor ?? child.getMinIntrinsicWidth(at);
+      final least = _floor ?? freshMinIntrinsicWidth(child, at);
       final f = _roomFactor;
       final room = f == null ? constraints.maxWidth : math.max(0.0, constraints.maxWidth * f + _roomOffset);
       var fit = math.min(math.max(least, room), wanted);
@@ -254,6 +255,14 @@ class RenderShrinkWidth extends RenderProxyBox with DryLastBaseline, AsksGuarded
   /// box above that measures down through this one without laying it out
   /// (a line clamp finding where its cut ends).
   BoxConstraints childConstraints(BoxConstraints constraints) => _inner(constraints);
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      child == null ? 0.0 : guardedSize(child, () => freshMinIntrinsicWidth(child!, height));
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      child == null ? 0.0 : guardedSize(child, () => freshMaxIntrinsicWidth(child!, height));
 
   @override
   double computeMinIntrinsicHeight(double width) => computeMaxIntrinsicHeight(width);

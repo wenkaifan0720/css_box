@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import 'clamp.dart';
 import 'dry.dart';
+import 'inset.dart' show freshMinIntrinsicWidth;
 
 /// `width: min-content`: as narrow as the box can be without its content
 /// overflowing (css-sizing-3 5.1) -- the width of the longest thing in it
@@ -33,9 +34,13 @@ class RenderMinContentWidth extends RenderProxyBox with AsksGuarded, KeptUnderHa
   double _fit(BoxConstraints constraints) {
     final child = this.child;
     if (child == null) return constraints.minWidth;
-    final least = guardedSize(child, () => child.getMinIntrinsicWidth(double.infinity));
+    final least = guardedSize(child, () => freshMinIntrinsicWidth(child, double.infinity));
     return constraints.constrainWidth(least.isFinite ? least : 0.0);
   }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      child == null ? 0.0 : guardedSize(child, () => freshMinIntrinsicWidth(child!, height));
 
   @override
   double computeMaxIntrinsicWidth(double height) => computeMinIntrinsicWidth(height);

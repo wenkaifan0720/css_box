@@ -926,21 +926,44 @@ class RenderTracks extends RenderBox
 
   // ------------------------------------------------------------ intrinsics
 
+  T _preservingRooms<T>(T Function() run) {
+    final saved = <(RenderTracks, Map<RenderBox, double>)>[];
+    void save(RenderTracks g) {
+      saved.add((g, Map<RenderBox, double>.of(g._rooms)));
+      for (final sub in g._subgrids.values) {
+        save(sub);
+      }
+    }
+
+    save(this);
+    try {
+      return run();
+    } finally {
+      for (final (g, rooms) in saved) {
+        g._rooms
+          ..clear()
+          ..addAll(rooms);
+      }
+    }
+  }
+
   double _intrinsic(_Space width, _Space height, bool horizontal) {
     final key = 'i$width,$height,$horizontal';
     final known = _answers[key];
     if (known is double) return known;
     final grid = _grid;
     final atHeight = horizontal && height.isDefinite && _children.any(_readsHeight);
-    final v = grid
-        .run(
-          known: _Pair(null, atHeight ? height.value : null),
-          parent: _Pair(width.option, height.option),
-          available: (width, height),
-          min: _Pair(_config.minWidth, _config.minHeight),
-          measure: horizontal ? _Measure.horizontal : _Measure.vertical,
-        )
-        .size;
+    final v = _preservingRooms(
+      () => grid
+          .run(
+            known: _Pair(null, atHeight ? height.value : null),
+            parent: _Pair(width.option, height.option),
+            available: (width, height),
+            min: _Pair(_config.minWidth, _config.minHeight),
+            measure: horizontal ? _Measure.horizontal : _Measure.vertical,
+          )
+          .size,
+    );
     final out = horizontal ? v.w : v.h;
     // No box has an infinite intrinsic size: content is finite.
     final answer = out.isFinite ? out : 0.0;
@@ -1047,10 +1070,12 @@ class RenderTracks extends RenderBox
     final key = '${constraints.minWidth},${constraints.maxWidth},${constraints.minHeight},${constraints.maxHeight}';
     final known = _answers['b$key'] ?? (baselines ? null : _answers['s$key']);
     if (known is (Size, double?)) return known;
-    final (size, baseline, _) = _layOut(constraints, baselines: baselines);
-    final out = (size, baseline);
-    _answers['${baselines ? 'b' : 's'}$key'] = out;
-    return out;
+    return _preservingRooms(() {
+      final (size, baseline, _) = _layOut(constraints, baselines: baselines);
+      final out = (size, baseline);
+      _answers['${baselines ? 'b' : 's'}$key'] = out;
+      return out;
+    });
   }
 
   @override
@@ -1100,12 +1125,37 @@ class RenderTracks extends RenderBox
     }
   }
 
+  /// Whether [performLayout] is currently executing on this grid.
+  bool _laying = false;
+
+  void _redoRoomers(Iterable<RenderInset> roomers) {
+    if (roomers.isEmpty) return;
+    _imposing = true;
+    try {
+      invokeLayoutCallback<BoxConstraints>((_) {
+        for (final d in roomers) {
+          d.markNeedsLayout();
+          for (var p = d.parent; p != null && !identical(p, this); p = p.parent) {
+            p.markNeedsLayout();
+          }
+        }
+      });
+    } finally {
+      _imposing = false;
+    }
+  }
+
   /// The area [child] is placed in is [width] wide, for the shares inside
   /// it ([roomOf]) -- or none yet, infinite.
   void _offerRoom(RenderBox child, double width) {
     if (!(child.parentData! as TrackCellParentData).room) return;
     touchesRoom();
+    final prev = _rooms[child];
     _rooms[child] = width;
+    if (_laying && prev != width) {
+      final roomers = _roomers[child];
+      if (roomers != null && roomers.isNotEmpty) _redoRoomers(roomers);
+    }
   }
 
   @override
@@ -1114,35 +1164,29 @@ class RenderTracks extends RenderBox
     // box inside that reads it measured at the last one: every box that
     // does is laid out again, and measured again, with this grid.
     final roomers = [for (final set in _roomers.values) ...set];
-    if (roomers.isNotEmpty) {
-      _imposing = true;
-      try {
-        invokeLayoutCallback<BoxConstraints>((_) {
-          for (final d in roomers) {
-            d.markNeedsLayout();
-          }
-        });
-      } finally {
-        _imposing = false;
+    _redoRoomers(roomers);
+    _laying = true;
+    try {
+      final (size, _, items) = _layOut(constraints);
+      this.size = size;
+      for (final item in items) {
+        final w = item.outW.isFinite
+            ? item.outW
+            : guardedSize(item.child, () => item.child.getMaxIntrinsicWidth(double.infinity));
+        final h = item.outH.isFinite
+            ? item.outH
+            : guardedSize(item.child, () => item.child.getMaxIntrinsicHeight(w.isFinite ? w : 0));
+        if ((item.subgrid, item.imposed) case (final sub?, final rows?)) {
+          invokeLayoutCallback<BoxConstraints>((_) => sub._impose(rows));
+        }
+        if ((item.columnSubgrid, item.imposedColumns) case (final sub?, final columns?)) {
+          invokeLayoutCallback<BoxConstraints>((_) => sub._imposeColumns(columns));
+        }
+        item.child.layout(BoxConstraints.tight(Size(w.isFinite ? w : 0, h.isFinite ? h : 0)), parentUsesSize: true);
+        (item.child.parentData! as TrackCellParentData).offset = Offset(item.x, item.outY);
       }
-    }
-    final (size, _, items) = _layOut(constraints);
-    this.size = size;
-    for (final item in items) {
-      final w = item.outW.isFinite
-          ? item.outW
-          : guardedSize(item.child, () => item.child.getMaxIntrinsicWidth(double.infinity));
-      final h = item.outH.isFinite
-          ? item.outH
-          : guardedSize(item.child, () => item.child.getMaxIntrinsicHeight(w.isFinite ? w : 0));
-      if ((item.subgrid, item.imposed) case (final sub?, final rows?)) {
-        invokeLayoutCallback<BoxConstraints>((_) => sub._impose(rows));
-      }
-      if ((item.columnSubgrid, item.imposedColumns) case (final sub?, final columns?)) {
-        invokeLayoutCallback<BoxConstraints>((_) => sub._imposeColumns(columns));
-      }
-      item.child.layout(BoxConstraints.tight(Size(w.isFinite ? w : 0, h.isFinite ? h : 0)), parentUsesSize: true);
-      (item.child.parentData! as TrackCellParentData).offset = Offset(item.x, item.outY);
+    } finally {
+      _laying = false;
     }
   }
 
@@ -2375,13 +2419,15 @@ class _Grid {
       subgrids: sub._subgrids,
       imposed: true,
     );
-    final items = grid
-        .run(
-          known: _Pair(width, null),
-          parent: _Pair(width, null),
-          available: (_Space.definite(width), _Space.maxContent),
-        )
-        .items;
+    final items = sub._preservingRooms(
+      () => grid
+          .run(
+            known: _Pair(width, null),
+            parent: _Pair(width, null),
+            available: (_Space.definite(width), _Space.maxContent),
+          )
+          .items,
+    );
     for (final item in items) {
       final nested = item.data.subgrid ? sub._subgrids[item.child] : null;
       if (nested != null && nested._config.subgridRows) {
@@ -2617,15 +2663,17 @@ class _Grid {
     if (known.h != null) return _Sz(w, known.h!);
     final inner = _fmax(w - f.horizontal, 0.0);
     final grid = _Grid(sub._onColumnsOf(columns), sub._children, subgrids: sub._subgrids);
-    final h = grid
-        .run(
-          known: _Pair(inner, null),
-          parent: _Pair(inner, null),
-          available: (_Space.definite(inner), _Space.maxContent),
-          measure: _Measure.vertical,
-        )
-        .size
-        .h;
+    final h = sub._preservingRooms(
+      () => grid
+          .run(
+            known: _Pair(inner, null),
+            parent: _Pair(inner, null),
+            available: (_Space.definite(inner), _Space.maxContent),
+            measure: _Measure.vertical,
+          )
+          .size
+          .h,
+    );
     return _Sz(w, h + f.vertical);
   }
 
@@ -2765,32 +2813,41 @@ class _Grid {
     // Once the columns are sized, vertical contributions can already
     // resolve percentage padding against the area (CSS Grid 1 §6.4).
     // The item's own width may be only a fraction of that area.
-    if (item.child.parent case final RenderTracks host when sizing && item.data.room) {
-      host._offerRoom(item.child, parent.w ?? double.infinity);
+    final RenderTracks? roomHost = item.child.parent is RenderTracks && item.data.room
+        ? item.child.parent! as RenderTracks
+        : null;
+    if (roomHost != null && sizing) {
+      roomHost._offerRoom(item.child, parent.w ?? double.infinity);
     }
-    final measured = item.columnSubgrid != null && item.imposedColumns != null
-        ? _subgridHeight(item, asked)
-        : _measure(item.child, asked, (aw, ah), ratio);
-    final baseW = known.w ?? nodeSize.w ?? measured.w, baseH = known.h ?? nodeSize.h ?? measured.h;
-    var w = _clamp(baseW, nodeMin.w, nodeMax.w);
-    var h = _clamp(baseH, nodeMin.h, nodeMax.h);
-    // CSS 2.1 10.4 through the ratio: a clamp on one automatic axis
-    // re-derives the other, and otherwise the ratio's height is the least
-    // an automatic height can be -- held by its own floor and cap.
-    final autoW = known.w == null && stated.w == null, autoH = known.h == null && stated.h == null;
-    if (ratio != null && w != baseW && autoH) {
-      h = _clamp(w / ratio, nodeMin.h, nodeMax.h);
-    } else if (ratio != null && h != baseH && autoW && !minContentWidth) {
-      w = _clamp(h * ratio, nodeMin.w, nodeMax.w);
-    } else if (ratio != null && autoH) {
-      h = _fmax(h, _clamp(w / ratio, nodeMin.h, nodeMax.h));
+    final scopedRoom = roomHost != null && !roomHost._laying && (roomHost._roomers[item.child]?.isNotEmpty ?? false);
+    if (scopedRoom) pushDryRoomScope(roomHost, roomHost._roomers[item.child]!);
+    try {
+      final measured = item.columnSubgrid != null && item.imposedColumns != null
+          ? _subgridHeight(item, asked)
+          : _measure(item.child, asked, (aw, ah), ratio);
+      final baseW = known.w ?? nodeSize.w ?? measured.w, baseH = known.h ?? nodeSize.h ?? measured.h;
+      var w = _clamp(baseW, nodeMin.w, nodeMax.w);
+      var h = _clamp(baseH, nodeMin.h, nodeMax.h);
+      // CSS 2.1 10.4 through the ratio: a clamp on one automatic axis
+      // re-derives the other, and otherwise the ratio's height is the least
+      // an automatic height can be -- held by its own floor and cap.
+      final autoW = known.w == null && stated.w == null, autoH = known.h == null && stated.h == null;
+      if (ratio != null && w != baseW && autoH) {
+        h = _clamp(w / ratio, nodeMin.h, nodeMax.h);
+      } else if (ratio != null && h != baseH && autoW && !minContentWidth) {
+        w = _clamp(h * ratio, nodeMin.w, nodeMax.w);
+      } else if (ratio != null && autoH) {
+        h = _fmax(h, _clamp(w / ratio, nodeMin.h, nodeMax.h));
+      }
+      final size = _Sz(_fmax(w, 0), _fmax(h, 0));
+      double? baseline;
+      if (!sizing && (baselines || aligned)) {
+        baseline = freshDryBaseline(item.child, BoxConstraints.tight(Size(size.w, size.h)), TextBaseline.alphabetic);
+      }
+      return _Leaf(size, through: !prevents && size.h == 0 && measured.h == 0, baseline: baseline);
+    } finally {
+      if (scopedRoom) popDryRoomScope();
     }
-    final size = _Sz(_fmax(w, 0), _fmax(h, 0));
-    double? baseline;
-    if (!sizing && (baselines || aligned)) {
-      baseline = dryBaselineOf(item.child, BoxConstraints.tight(Size(size.w, size.h)), TextBaseline.alphabetic);
-    }
-    return _Leaf(size, through: !prevents && size.h == 0 && measured.h == 0, baseline: baseline);
   }
 
   /// A Flutter child answering the grid's question. Every case is a question
@@ -2810,31 +2867,30 @@ class _Grid {
     final width =
         known.w ??
         (space.isMin
-            ? child.getMinIntrinsicWidth(at)
+            ? freshMinIntrinsicWidth(child, at)
             : space.isMax
-            ? child.getMaxIntrinsicWidth(at)
+            ? freshMaxIntrinsicWidth(child, at)
             : math.max(
-                child.getMinIntrinsicWidth(at),
-                child
-                    .getDryLayout(
-                      known.h != null
-                          ? BoxConstraints(maxWidth: math.max(0.0, space.value), minHeight: at, maxHeight: at)
-                          : ratio != null && ratio > 0
-                          ? BoxConstraints(
-                              maxWidth: math.max(0.0, space.value),
-                              maxHeight: math.max(0.0, space.value) / ratio,
-                            )
-                          : BoxConstraints(maxWidth: math.max(0.0, space.value)),
-                    )
-                    .width,
+                freshMinIntrinsicWidth(child, at),
+                freshDryLayout(
+                  child,
+                  known.h != null
+                      ? BoxConstraints(maxWidth: math.max(0.0, space.value), minHeight: at, maxHeight: at)
+                      : ratio != null && ratio > 0
+                      ? BoxConstraints(
+                          maxWidth: math.max(0.0, space.value),
+                          maxHeight: math.max(0.0, space.value) / ratio,
+                        )
+                      : BoxConstraints(maxWidth: math.max(0.0, space.value)),
+                ).width,
               ));
     // A height at a width the item is HELD to is a dry layout at that width,
     // not the height of a box merely offered it; an unbounded answer is no
     // answer, and the intrinsic is the same question asked of the content.
     final held = known.h == null && known.w != null
-        ? child.getDryLayout(BoxConstraints.tightFor(width: width)).height
+        ? freshDryLayout(child, BoxConstraints.tightFor(width: width)).height
         : null;
-    return _Sz(width, known.h ?? (held != null && held.isFinite ? held : child.getMaxIntrinsicHeight(width)));
+    return _Sz(width, known.h ?? (held != null && held.isFinite ? held : freshMaxIntrinsicHeight(child, width)));
   }
 
   /// A measurement of [item] on one axis (Taffy `measure_child_size`).
