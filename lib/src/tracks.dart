@@ -927,13 +927,23 @@ class RenderTracks extends RenderBox
   // ------------------------------------------------------------ intrinsics
 
   T _preservingRooms<T>(T Function() run) {
-    final saved = Map<RenderBox, double>.of(_rooms);
+    final saved = <(RenderTracks, Map<RenderBox, double>)>[];
+    void save(RenderTracks g) {
+      saved.add((g, Map<RenderBox, double>.of(g._rooms)));
+      for (final sub in g._subgrids.values) {
+        save(sub);
+      }
+    }
+
+    save(this);
     try {
       return run();
     } finally {
-      _rooms
-        ..clear()
-        ..addAll(saved);
+      for (final (g, rooms) in saved) {
+        g._rooms
+          ..clear()
+          ..addAll(rooms);
+      }
     }
   }
 
@@ -2409,13 +2419,15 @@ class _Grid {
       subgrids: sub._subgrids,
       imposed: true,
     );
-    final items = grid
-        .run(
-          known: _Pair(width, null),
-          parent: _Pair(width, null),
-          available: (_Space.definite(width), _Space.maxContent),
-        )
-        .items;
+    final items = sub._preservingRooms(
+      () => grid
+          .run(
+            known: _Pair(width, null),
+            parent: _Pair(width, null),
+            available: (_Space.definite(width), _Space.maxContent),
+          )
+          .items,
+    );
     for (final item in items) {
       final nested = item.data.subgrid ? sub._subgrids[item.child] : null;
       if (nested != null && nested._config.subgridRows) {
@@ -2651,15 +2663,17 @@ class _Grid {
     if (known.h != null) return _Sz(w, known.h!);
     final inner = _fmax(w - f.horizontal, 0.0);
     final grid = _Grid(sub._onColumnsOf(columns), sub._children, subgrids: sub._subgrids);
-    final h = grid
-        .run(
-          known: _Pair(inner, null),
-          parent: _Pair(inner, null),
-          available: (_Space.definite(inner), _Space.maxContent),
-          measure: _Measure.vertical,
-        )
-        .size
-        .h;
+    final h = sub._preservingRooms(
+      () => grid
+          .run(
+            known: _Pair(inner, null),
+            parent: _Pair(inner, null),
+            available: (_Space.definite(inner), _Space.maxContent),
+            measure: _Measure.vertical,
+          )
+          .size
+          .h,
+    );
     return _Sz(w, h + f.vertical);
   }
 

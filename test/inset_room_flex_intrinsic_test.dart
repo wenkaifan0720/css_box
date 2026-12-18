@@ -759,4 +759,58 @@ void main() {
     await tester.pumpWidget(tree(0.2));
     expect(tester.getTopLeft(find.byKey(const ValueKey('cell_aspect'))).dy, closeTo(60.0, 1e-6));
   });
+
+  testWidgets('outer Tracks intrinsic query preserves live room width inside a column subgrid', (tester) async {
+    Widget tree(double topShare) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 300,
+          child: Tracks(
+            key: const ValueKey('outer_grid'),
+            columns: const [TrackSize.fixed(300)],
+            rows: const [TrackSize.maxContent],
+            children: [
+              TrackCell(
+                subgrid: true,
+                child: Tracks(
+                  subgridColumns: true,
+                  rows: const [TrackSize.fixed(100)],
+                  children: [
+                    TrackCell(
+                      room: true,
+                      width: 50,
+                      height: 100,
+                      child: Inset(
+                        insets: EdgeInsets.zero,
+                        shares: EdgeInsets.only(top: topShare),
+                        ofRoom: true,
+                        child: const AspectRatio(
+                          key: ValueKey('subgrid_aspect'),
+                          aspectRatio: 0.5,
+                          child: SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(tree(0.1));
+    expect(tester.getTopLeft(find.byKey(const ValueKey('subgrid_aspect'))).dy, closeTo(30.0, 1e-6));
+
+    // Outer host intrinsic query invokes _subgridHeight; must restore sub._rooms[cell] = 300.
+    final outer = tester.renderObject<RenderBox>(find.byKey(const ValueKey('outer_grid')));
+    outer.getMaxIntrinsicWidth(double.infinity);
+
+    // Mutate only the tight Inset's top share 10% -> 20%: must resolve 20% * 300 = 60px, not 0px.
+    await tester.pumpWidget(tree(0.2));
+    expect(tester.getTopLeft(find.byKey(const ValueKey('subgrid_aspect'))).dy, closeTo(60.0, 1e-6));
+  });
 }
