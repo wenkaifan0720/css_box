@@ -637,6 +637,10 @@ class _Item {
   /// resolved ([FlexCell.frameFraction]).
   EdgeInsets frame = EdgeInsets.zero;
 
+  /// The percentage part of [frame], resolved against the line's width
+  /// ([FlexCell.frameFraction]).
+  EdgeInsets frameShare = EdgeInsets.zero;
+
   /// The part of [frame] outside the box a ratio is of: the item's
   /// percentage margin, resolved ([FlexCell.marginFraction]).
   EdgeInsets ratioOut = EdgeInsets.zero;
@@ -1590,7 +1594,8 @@ class RenderFlexLine extends RenderBox
     double frameRoom = 0,
   }) {
     final data = item.data;
-    item.frame = data.frameFraction == EdgeInsets.zero ? data.frame : data.frame + data.frameFraction * frameRoom;
+    item.frameShare = data.frameFraction == EdgeInsets.zero ? EdgeInsets.zero : data.frameFraction * frameRoom;
+    item.frame = item.frameShare == EdgeInsets.zero ? data.frame : data.frame + item.frameShare;
     item.ratioOut = data.marginFraction * frameRoom;
     final frameMain = _mainSum(item.frame);
     // An `auto` margin is not a length: it is nothing until step 12 hands it
@@ -1874,10 +1879,11 @@ class RenderFlexLine extends RenderBox
   double _measureMain(_Item item, _Room room, double? crossKnown, double? roomCross, _Room crossRoom) {
     if (_row) {
       final at = crossKnown ?? double.infinity;
-      return guardedSize(
+      final raw = guardedSize(
         item.child,
         () => room == _Room.minContent ? item.child.getMinIntrinsicWidth(at) : item.child.getMaxIntrinsicWidth(at),
       );
+      return math.max(0.0, raw + _mainSum(item.frameShare));
     }
     // DOWN A COLUMN THE MAIN AXIS IS THE BLOCK ONE, and a block's height is
     // the height it comes to at the width it has -- min-content and
@@ -1903,7 +1909,9 @@ class RenderFlexLine extends RenderBox
   /// gave it along the other one.
   double _minContentCross(_Item item) => guardedSize(
     item.child,
-    () => _row ? item.child.getMinIntrinsicHeight(item.mainSize) : item.child.getMinIntrinsicWidth(item.mainSize),
+    () => _row
+        ? item.child.getMinIntrinsicHeight(item.mainSize)
+        : math.max(0.0, item.child.getMinIntrinsicWidth(item.mainSize) + _crossSum(item.frameShare)),
   );
 
   /// The length along the line a depth of [cross] makes at the item's
@@ -1953,7 +1961,7 @@ class RenderFlexLine extends RenderBox
             ? BoxConstraints(maxWidth: room, minHeight: height, maxHeight: height)
             : BoxConstraints(maxWidth: room),
       );
-      return math.max(child.getMinIntrinsicWidth(height), dry.width);
+      return math.max(math.max(0.0, child.getMinIntrinsicWidth(height) + _crossSum(item.frameShare)), dry.width);
     });
   }
 

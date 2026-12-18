@@ -398,11 +398,11 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
   /// -- a share has nothing to be a share OF and comes to nothing, which is
   /// what a percentage against an indefinite containing block resolves to
   /// (css-sizing-3 5.2.2 leaves it out of the intrinsic contribution).
-  EdgeInsets _at(double width) {
+  EdgeInsets _at(double width, {bool ofRoom = true}) {
     var e = _insets;
     var w = 0.0;
     if (_shares != EdgeInsets.zero || _mostShares != EdgeInsets.zero) {
-      final basis = _basis(width);
+      final basis = ofRoom ? _basis(width) : width;
       w = basis.isFinite ? basis : 0.0;
       e = EdgeInsets.fromLTRB(
         _insets.left + _shares.left * w,
@@ -482,7 +482,7 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
 
   @override
   double computeMinIntrinsicWidth(double height) => _sized(() {
-    final e = _at(double.infinity);
+    final e = _at(double.infinity, ofRoom: false);
     final h = _height ?? height;
     return _outer(
       guardedSize(child, () => child?.getMinIntrinsicWidth(math.max(0.0, h - e.top - e.bottom)) ?? 0.0),
@@ -492,7 +492,7 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
 
   @override
   double computeMaxIntrinsicWidth(double height) => _sized(() {
-    final e = _at(double.infinity);
+    final e = _at(double.infinity, ofRoom: false);
     final h = _height ?? height;
     return _outer(
       guardedSize(child, () => child?.getMaxIntrinsicWidth(math.max(0.0, h - e.top - e.bottom)) ?? 0.0),
@@ -516,6 +516,7 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
   /// for the boxes laid out after it.
   T _offering<T>(double width, T Function() measure) {
     if (!_room) return measure();
+    touchesRoom();
     final was = _offered;
     _offered = width;
     try {
@@ -605,14 +606,16 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
   Size computeDryLayout(covariant BoxConstraints constraints) {
     final c = child;
     // A dry pass is the same pass for the boxes inside: they read the
-    // width they are a share of from here (see [Inset.room]).
+    // width they are a share of from here (see [Inset.room]), and what a
+    // layout offered is kept intact for when it runs.
     if (_room && _fits && c != null) {
       constraints = constraints.tighten(width: _fitWidth(constraints, (k) => guardedSize(c, () => c.getDryLayout(k))));
     }
-    _offer(constraints.maxWidth, laying: false);
-    final e = _at(constraints.maxWidth);
-    if (c == null) return constraints.constrain(_around(Size.zero, e));
-    return constraints.constrain(_around(guardedSize(c, () => c.getDryLayout(_forChild(constraints))), e));
+    return _offering(constraints.maxWidth, () {
+      final e = _at(constraints.maxWidth);
+      if (c == null) return constraints.constrain(_around(Size.zero, e));
+      return constraints.constrain(_around(guardedSize(c, () => c.getDryLayout(_forChild(constraints))), e));
+    });
   }
 
   /// Has every box inside whose shares are of this room laid out again.
