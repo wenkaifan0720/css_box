@@ -219,10 +219,45 @@ int _roomTouches = 0;
 @internal
 void touchesRoom() => _roomTouches++;
 
+/// Rooms currently inside a dry offer or fit-sizing pass whose offered width
+/// differs from what dependants may have cached in Flutter's
+/// `RenderBox._layoutCacheStorage`.
+final List<(RenderObject, Iterable<RenderObject>)> _dryRoomScopes = [];
+
+/// Registers [room] and its [dependants] for the duration of a dry pass whose
+/// offered width differs from the room's previous offer.
+@internal
+void pushDryRoomScope(RenderObject room, Iterable<RenderObject> dependants) => _dryRoomScopes.add((room, dependants));
+
+/// Ends the most recent [pushDryRoomScope].
+@internal
+void popDryRoomScope() => _dryRoomScopes.removeLast();
+
+/// Whether any room is currently inside a dry scope ([pushDryRoomScope]).
+@internal
+bool get hasDryRoomScope => _dryRoomScopes.isNotEmpty;
+
+/// Whether [box] is or contains a dependant of a room currently inside a dry
+/// scope ([pushDryRoomScope]).
+@internal
+bool inDryRoomScope(RenderBox box) {
+  if (_dryRoomScopes.isEmpty) return false;
+  for (final (room, dependants) in _dryRoomScopes) {
+    for (final d in dependants) {
+      for (RenderObject? p = d; p != null && !identical(p, room); p = p.parent) {
+        if (identical(p, box)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 /// A box of css_box's that keeps the questions Flutter keeps -- its dry
 /// size, its dry baseline, its intrinsic widths and heights -- while
 /// css_box holds the hatch open, where Flutter keeps none ([underHatch]).
-/// Outside it, and in a release build, each is asked as Flutter asks it.
+/// Outside it, and in a release build, each is asked as Flutter asks it,
+/// except while a room above it is dry-offering a different width
+/// ([inDryRoomScope]), where stale Flutter caches must be bypassed.
 @internal
 mixin KeptUnderHatch on RenderBox {
   R _keep<R>(Object question, R Function() ask) {
@@ -236,24 +271,46 @@ mixin KeptUnderHatch on RenderBox {
   }
 
   @override
-  Size getDryLayout(covariant BoxConstraints constraints) =>
-      _keep((this, 0, constraints), () => super.getDryLayout(constraints));
+  Size getDryLayout(covariant BoxConstraints constraints) => _keep((
+    this,
+    0,
+    constraints,
+  ), () => inDryRoomScope(this) ? computeDryLayout(constraints) : super.getDryLayout(constraints));
 
   @override
-  double? getDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) =>
-      _keep((this, 1, constraints, baseline), () => super.getDryBaseline(constraints, baseline));
+  double? getDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) => _keep(
+    (this, 1, constraints, baseline),
+    () =>
+        inDryRoomScope(this) ? computeDryBaseline(constraints, baseline) : super.getDryBaseline(constraints, baseline),
+  );
 
   @override
-  double getMinIntrinsicWidth(double height) => _keep((this, 2, height), () => super.getMinIntrinsicWidth(height));
+  double getMinIntrinsicWidth(double height) => _keep((
+    this,
+    2,
+    height,
+  ), () => inDryRoomScope(this) ? computeMinIntrinsicWidth(height) : super.getMinIntrinsicWidth(height));
 
   @override
-  double getMaxIntrinsicWidth(double height) => _keep((this, 3, height), () => super.getMaxIntrinsicWidth(height));
+  double getMaxIntrinsicWidth(double height) => _keep((
+    this,
+    3,
+    height,
+  ), () => inDryRoomScope(this) ? computeMaxIntrinsicWidth(height) : super.getMaxIntrinsicWidth(height));
 
   @override
-  double getMinIntrinsicHeight(double width) => _keep((this, 4, width), () => super.getMinIntrinsicHeight(width));
+  double getMinIntrinsicHeight(double width) => _keep((
+    this,
+    4,
+    width,
+  ), () => inDryRoomScope(this) ? computeMinIntrinsicHeight(width) : super.getMinIntrinsicHeight(width));
 
   @override
-  double getMaxIntrinsicHeight(double width) => _keep((this, 5, width), () => super.getMaxIntrinsicHeight(width));
+  double getMaxIntrinsicHeight(double width) => _keep((
+    this,
+    5,
+    width,
+  ), () => inDryRoomScope(this) ? computeMaxIntrinsicHeight(width) : super.getMaxIntrinsicHeight(width));
 }
 
 /// A box of css_box's that asks what it holds for a dry baseline only

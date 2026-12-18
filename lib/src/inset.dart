@@ -3,6 +3,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show internal;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -341,11 +342,7 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
       // A box under unchanged constraints is not laid out again; told it
       // needs to be, it is -- from the callback that lets a box mark its
       // own subtree mid-layout.
-      invokeLayoutCallback((_) {
-        for (final d in _dependants) {
-          d.markNeedsLayout();
-        }
-      });
+      _redoDependants();
     }
   }
 
@@ -398,11 +395,11 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
   /// -- a share has nothing to be a share OF and comes to nothing, which is
   /// what a percentage against an indefinite containing block resolves to
   /// (css-sizing-3 5.2.2 leaves it out of the intrinsic contribution).
-  EdgeInsets _at(double width, {bool ofRoom = true}) {
+  EdgeInsets _at(double width) {
     var e = _insets;
     var w = 0.0;
     if (_shares != EdgeInsets.zero || _mostShares != EdgeInsets.zero) {
-      final basis = ofRoom ? _basis(width) : width;
+      final basis = _basis(width);
       w = basis.isFinite ? basis : 0.0;
       e = EdgeInsets.fromLTRB(
         _insets.left + _shares.left * w,
@@ -471,31 +468,41 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
   /// room as wide as its content ([Inset.fits]).
   T _sized<T>(T Function() measure) {
     if (!_room || !_fits) return measure();
+    touchesRoom();
     final was = _sizing;
     _sizing = true;
+    final scoped = !was && _offered != null;
+    if (scoped) pushDryRoomScope(this, _dependants);
     try {
       return measure();
     } finally {
+      if (scoped) popDryRoomScope();
       _sizing = was;
     }
   }
 
   @override
   double computeMinIntrinsicWidth(double height) => _sized(() {
-    final e = _at(double.infinity, ofRoom: false);
+    final e = _at(double.infinity);
     final h = _height ?? height;
     return _outer(
-      guardedSize(child, () => child?.getMinIntrinsicWidth(math.max(0.0, h - e.top - e.bottom)) ?? 0.0),
+      guardedSize(
+        child,
+        () => child == null ? 0.0 : freshMinIntrinsicWidth(child!, math.max(0.0, h - e.top - e.bottom)),
+      ),
       e.left + e.right,
     );
   });
 
   @override
   double computeMaxIntrinsicWidth(double height) => _sized(() {
-    final e = _at(double.infinity, ofRoom: false);
+    final e = _at(double.infinity);
     final h = _height ?? height;
     return _outer(
-      guardedSize(child, () => child?.getMaxIntrinsicWidth(math.max(0.0, h - e.top - e.bottom)) ?? 0.0),
+      guardedSize(
+        child,
+        () => child == null ? 0.0 : freshMaxIntrinsicWidth(child!, math.max(0.0, h - e.top - e.bottom)),
+      ),
       e.left + e.right,
     );
   });
@@ -519,9 +526,12 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
     touchesRoom();
     final was = _offered;
     _offered = width;
+    final scoped = was != width;
+    if (scoped) pushDryRoomScope(this, _dependants);
     try {
       return measure();
     } finally {
+      if (scoped) popDryRoomScope();
       _offered = was;
     }
   }
@@ -550,14 +560,18 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
   /// ([ofRoom]) was offered, which no question asked of this box carries.
   ///
   /// Flutter keeps each answer a box gives by the question it was asked,
-  /// and a share of a room asked twice the same question -- its height at
-  /// its own width of nothing, beside the text of a row -- in two rooms of
-  /// different widths would answer the first room's. Its height is worked
-  /// out afresh each time instead. Its width is still kept: a line counts
-  /// an item's width as the room is sized, with the shares at nothing, and
-  /// adds them itself (`FlexCell.frameFraction`;
-  /// `test/fit_room_share_hang_test.dart`).
+  /// and a share of a room asked twice the same question -- its width, its
+  /// height, its dry size or its dry baseline -- in two rooms of different
+  /// widths would answer the first room's. Each is worked out afresh instead.
   bool get _readsRoom => _ofRoom && (_shares != EdgeInsets.zero || _mostShares != EdgeInsets.zero);
+
+  @override
+  double getMinIntrinsicWidth(double height) =>
+      _readsRoom ? computeMinIntrinsicWidth(height) : super.getMinIntrinsicWidth(height);
+
+  @override
+  double getMaxIntrinsicWidth(double height) =>
+      _readsRoom ? computeMaxIntrinsicWidth(height) : super.getMaxIntrinsicWidth(height);
 
   @override
   double getMinIntrinsicHeight(double width) =>
@@ -572,6 +586,10 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
       _readsRoom ? computeDryLayout(constraints) : super.getDryLayout(constraints);
 
   @override
+  double? getDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) =>
+      _readsRoom ? computeDryBaseline(constraints, baseline) : super.getDryBaseline(constraints, baseline);
+
+  @override
   double? computeDistanceToActualBaseline(TextBaseline baseline) {
     final b = child?.getDistanceToActualBaseline(baseline);
     return b == null ? null : b + _at(constraints.maxWidth).top;
@@ -581,16 +599,26 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
   double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) {
     final c = child;
     if (c == null) return null;
-    final b = dryBaselineOf(c, _forChild(constraints), baseline);
-    return b == null ? null : b + _at(constraints.maxWidth).top;
+    if (_room && _fits) {
+      constraints = constraints.tighten(width: _fitWidth(constraints, (k) => guardedSize(c, () => c.getDryLayout(k))));
+    }
+    return _offering(constraints.maxWidth, () {
+      final b = dryBaselineOf(c, _forChild(constraints), baseline);
+      return b == null ? null : b + _at(constraints.maxWidth).top;
+    });
   }
 
   @override
   double? dryLastBaseline(BoxConstraints constraints, TextBaseline baseline) {
     final c = child;
     if (c == null) return null;
-    final b = dryLastBaselineOf(c, _forChild(constraints), baseline);
-    return b == null ? null : b + _at(constraints.maxWidth).top;
+    if (_room && _fits) {
+      constraints = constraints.tighten(width: _fitWidth(constraints, (k) => guardedSize(c, () => c.getDryLayout(k))));
+    }
+    return _offering(constraints.maxWidth, () {
+      final b = dryLastBaselineOf(c, _forChild(constraints), baseline);
+      return b == null ? null : b + _at(constraints.maxWidth).top;
+    });
   }
 
   /// The width a room as wide as its content comes to ([Inset.fits]):
@@ -618,12 +646,17 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
     });
   }
 
-  /// Has every box inside whose shares are of this room laid out again.
+  /// Has every box inside whose shares are of this room laid out again,
+  /// clearing cached intrinsics on any wrappers between each dependant and
+  /// this room even across relayout boundaries.
   void _redoDependants() {
     if (_dependants.isEmpty) return;
     invokeLayoutCallback((_) {
       for (final d in _dependants) {
         d.markNeedsLayout();
+        for (var p = d.parent; p != null && !identical(p, this); p = p.parent) {
+          p.markNeedsLayout();
+        }
       }
     });
   }
@@ -655,4 +688,93 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
     (c.parentData! as BoxParentData).offset = Offset(e.left, e.top);
     size = this.constraints.constrain(_around(c.size, e));
   }
+
+  /// Computes a fresh intrinsic width for [box] bypassing stale Flutter proxy
+  /// caches whenever a room above it is temporarily offering a different width
+  /// during a dry pass ([pushDryRoomScope]).
+  static double _freshWidth(RenderBox box, double height, {required bool max}) {
+    if (!inDryRoomScope(box)) {
+      return max ? box.getMaxIntrinsicWidth(height) : box.getMinIntrinsicWidth(height);
+    }
+    if (box is RenderInset) {
+      return max ? box.computeMaxIntrinsicWidth(height) : box.computeMinIntrinsicWidth(height);
+    }
+    if (box is RenderPadding) {
+      final resolved = box.padding.resolve(box.textDirection);
+      final c = box.child;
+      if (c == null) return resolved.horizontal;
+      return resolved.horizontal + _freshWidth(c, math.max(0.0, height - resolved.vertical), max: max);
+    }
+    if (box is RenderConstrainedBox) {
+      final ac = box.additionalConstraints;
+      if (ac.hasBoundedWidth && ac.hasTightWidth) return ac.minWidth;
+      final c = box.child;
+      final w = c == null ? 0.0 : _freshWidth(c, height, max: max);
+      return ac.hasInfiniteWidth ? w : ac.constrainWidth(w);
+    }
+    if (box is RenderPositionedBox) {
+      final c = box.child;
+      return (c == null ? 0.0 : _freshWidth(c, height, max: max)) * (box.widthFactor ?? 1.0);
+    }
+    if (box is RenderOffstage) {
+      if (box.offstage) return 0.0;
+      final c = box.child;
+      return c == null ? 0.0 : _freshWidth(c, height, max: max);
+    }
+    if (box is RenderAspectRatio) {
+      if (height.isFinite) return height * box.aspectRatio;
+      final c = box.child;
+      return c == null ? 0.0 : _freshWidth(c, height, max: max);
+    }
+    if (box is RenderLimitedBox) {
+      final c = box.child;
+      return c == null ? 0.0 : _freshWidth(c, height, max: max);
+    }
+    if (box is RenderDecoratedBox ||
+        box is RenderTransform ||
+        box is RenderOpacity ||
+        box is RenderAnimatedOpacity ||
+        box is RenderClipRect ||
+        box is RenderClipRRect ||
+        box is RenderClipOval ||
+        box is RenderClipPath ||
+        box is RenderSemanticsAnnotations ||
+        box is RenderExcludeSemantics ||
+        box is RenderMergeSemantics ||
+        box is RenderBlockSemantics ||
+        box is RenderMouseRegion ||
+        box is RenderPointerListener ||
+        box is RenderIgnorePointer ||
+        box is RenderAbsorbPointer ||
+        box is RenderMetaData ||
+        box is RenderRepaintBoundary ||
+        box is RenderIgnoreBaseline ||
+        box is RenderCustomPaint ||
+        box is RenderPhysicalModel ||
+        box is RenderPhysicalShape ||
+        box is RenderShaderMask ||
+        box is RenderBackdropFilter ||
+        box is RenderFractionalTranslation ||
+        box is RenderAnnotatedRegion ||
+        box is RenderTapRegion ||
+        box is RenderLeaderLayer ||
+        box is RenderFollowerLayer ||
+        box is RenderProxyBoxWithHitTestBehavior) {
+      final c = (box as RenderObjectWithChildMixin<RenderBox>).child;
+      return c == null ? 0.0 : _freshWidth(c, height, max: max);
+    }
+    return max ? box.computeMaxIntrinsicWidth(height) : box.computeMinIntrinsicWidth(height);
+  }
 }
+
+/// [RenderBox.getMinIntrinsicWidth], bypassing stale Flutter wrapper caches
+/// when [box] contains a room dependant whose room is dry-offering a new width.
+@internal
+double freshMinIntrinsicWidth(RenderBox box, double height) =>
+    hasDryRoomScope ? RenderInset._freshWidth(box, height, max: false) : box.getMinIntrinsicWidth(height);
+
+/// [RenderBox.getMaxIntrinsicWidth], bypassing stale Flutter wrapper caches
+/// when [box] contains a room dependant whose room is dry-offering a new width.
+@internal
+double freshMaxIntrinsicWidth(RenderBox box, double height) =>
+    hasDryRoomScope ? RenderInset._freshWidth(box, height, max: true) : box.getMaxIntrinsicWidth(height);

@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'dry.dart';
 import 'edges.dart';
 import 'flex_balance.dart';
+import 'inset.dart' show freshMaxIntrinsicWidth, freshMinIntrinsicWidth;
 import 'lifted.dart';
 import 'paint_order.dart';
 
@@ -636,10 +637,6 @@ class _Item {
   /// The item's padding and border, its shares of the line's width
   /// resolved ([FlexCell.frameFraction]).
   EdgeInsets frame = EdgeInsets.zero;
-
-  /// The percentage part of [frame], resolved against the line's width
-  /// ([FlexCell.frameFraction]).
-  EdgeInsets frameShare = EdgeInsets.zero;
 
   /// The part of [frame] outside the box a ratio is of: the item's
   /// percentage margin, resolved ([FlexCell.marginFraction]).
@@ -1594,8 +1591,7 @@ class RenderFlexLine extends RenderBox
     double frameRoom = 0,
   }) {
     final data = item.data;
-    item.frameShare = data.frameFraction == EdgeInsets.zero ? EdgeInsets.zero : data.frameFraction * frameRoom;
-    item.frame = item.frameShare == EdgeInsets.zero ? data.frame : data.frame + item.frameShare;
+    item.frame = data.frameFraction == EdgeInsets.zero ? data.frame : data.frame + data.frameFraction * frameRoom;
     item.ratioOut = data.marginFraction * frameRoom;
     final frameMain = _mainSum(item.frame);
     // An `auto` margin is not a length: it is nothing until step 12 hands it
@@ -1661,8 +1657,8 @@ class RenderFlexLine extends RenderBox
       item.statedCross = guardedSize(
         child,
         () => math.max(
-          child.getMinIntrinsicWidth(double.infinity),
-          math.min(child.getMaxIntrinsicWidth(double.infinity), room),
+          freshMinIntrinsicWidth(child, double.infinity),
+          math.min(freshMaxIntrinsicWidth(child, double.infinity), room),
         ),
       );
     }
@@ -1879,11 +1875,11 @@ class RenderFlexLine extends RenderBox
   double _measureMain(_Item item, _Room room, double? crossKnown, double? roomCross, _Room crossRoom) {
     if (_row) {
       final at = crossKnown ?? double.infinity;
-      final raw = guardedSize(
+      return guardedSize(
         item.child,
-        () => room == _Room.minContent ? item.child.getMinIntrinsicWidth(at) : item.child.getMaxIntrinsicWidth(at),
+        () =>
+            room == _Room.minContent ? freshMinIntrinsicWidth(item.child, at) : freshMaxIntrinsicWidth(item.child, at),
       );
-      return math.max(0.0, raw + _mainSum(item.frameShare));
     }
     // DOWN A COLUMN THE MAIN AXIS IS THE BLOCK ONE, and a block's height is
     // the height it comes to at the width it has -- min-content and
@@ -1909,9 +1905,7 @@ class RenderFlexLine extends RenderBox
   /// gave it along the other one.
   double _minContentCross(_Item item) => guardedSize(
     item.child,
-    () => _row
-        ? item.child.getMinIntrinsicHeight(item.mainSize)
-        : math.max(0.0, item.child.getMinIntrinsicWidth(item.mainSize) + _crossSum(item.frameShare)),
+    () => _row ? item.child.getMinIntrinsicHeight(item.mainSize) : freshMinIntrinsicWidth(item.child, item.mainSize),
   );
 
   /// The length along the line a depth of [cross] makes at the item's
@@ -1953,15 +1947,15 @@ class RenderFlexLine extends RenderBox
   double _across(_Item item, double? roomCross, _Room crossRoom, {double height = double.infinity}) {
     final child = item.child;
     return guardedSize(child, () {
-      if (crossRoom == _Room.minContent) return child.getMinIntrinsicWidth(height);
-      if (crossRoom == _Room.maxContent || roomCross == null) return child.getMaxIntrinsicWidth(height);
+      if (crossRoom == _Room.minContent) return freshMinIntrinsicWidth(child, height);
+      if (crossRoom == _Room.maxContent || roomCross == null) return freshMaxIntrinsicWidth(child, height);
       final room = math.max(roomCross - _crossSum(item.margin), 0.0);
       final dry = child.getDryLayout(
         height.isFinite
             ? BoxConstraints(maxWidth: room, minHeight: height, maxHeight: height)
             : BoxConstraints(maxWidth: room),
       );
-      return math.max(math.max(0.0, child.getMinIntrinsicWidth(height) + _crossSum(item.frameShare)), dry.width);
+      return math.max(freshMinIntrinsicWidth(child, height), dry.width);
     });
   }
 
