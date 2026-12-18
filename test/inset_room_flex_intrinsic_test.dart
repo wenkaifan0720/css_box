@@ -351,4 +351,229 @@ void main() {
     expect(room.getDryLayout(const BoxConstraints(maxWidth: 300)).height, closeTo(30.0, 1e-6));
     expect(room.getDryLayout(const BoxConstraints(maxWidth: 200)).height, closeTo(20.0, 1e-6));
   });
+
+  testWidgets('mutating Inset(ofRoom: true) share at fixed room 300 invalidates FlexLine and IntrinsicWidth parents', (
+    tester,
+  ) async {
+    Widget tree(double rightShare) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 300,
+          child: Inset(
+            insets: EdgeInsets.zero,
+            room: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FlexLine(
+                  children: [
+                    FlexCell(
+                      child: Inset(
+                        key: const ValueKey('flex_item'),
+                        insets: EdgeInsets.zero,
+                        shares: EdgeInsets.only(right: rightShare),
+                        ofRoom: true,
+                        child: const SizedBox(width: 60, height: 10),
+                      ),
+                    ),
+                  ],
+                ),
+                IntrinsicWidth(
+                  key: const ValueKey('iw'),
+                  child: Inset(
+                    insets: EdgeInsets.zero,
+                    shares: EdgeInsets.only(right: rightShare),
+                    ofRoom: true,
+                    child: const SizedBox(width: 60, height: 10),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(tree(0.1));
+    expect(tester.getSize(find.byKey(const ValueKey('flex_item'))).width, closeTo(90.0, 1e-6));
+    expect(tester.getSize(find.byKey(const ValueKey('iw'))).width, closeTo(90.0, 1e-6));
+
+    // Changing right share from 10% -> 20% at unchanged room width 300 must cross
+    // tight relayout boundaries and grow both FlexLine cell and IntrinsicWidth 90 -> 120.
+    await tester.pumpWidget(tree(0.2));
+    expect(tester.getSize(find.byKey(const ValueKey('flex_item'))).width, closeTo(120.0, 1e-6));
+    expect(tester.getSize(find.byKey(const ValueKey('iw'))).width, closeTo(120.0, 1e-6));
+  });
+
+  testWidgets(
+    'FlexLine dry layout bypasses cached Padding under LastBaseline and IntrinsicWidth after intrinsic query',
+    (tester) async {
+      for (final wrapWithIntrinsic in [false, true]) {
+        final child = Padding(
+          padding: EdgeInsets.zero,
+          child: const Inset(
+            insets: EdgeInsets.zero,
+            shares: EdgeInsets.only(right: 0.1),
+            ofRoom: true,
+            child: SizedBox(width: 60, height: 10),
+          ),
+        );
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Inset(
+                key: const ValueKey('room'),
+                insets: EdgeInsets.zero,
+                room: true,
+                child: FlexLine(
+                  children: [
+                    FlexCell(
+                      child: wrapWithIntrinsic ? IntrinsicWidth(child: child) : LastBaseline(child: child),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final room = tester.renderObject<RenderBox>(find.byKey(const ValueKey('room')));
+        // Live layout ran at 800px wide: 60 + 10% * 800 = 140px is cached on Padding.
+        expect(room.getMaxIntrinsicWidth(double.infinity), closeTo(140.0, 1e-6));
+        // Dry layout at 300px must bypass cached Padding (140) and compute 60 + 10% * 300 = 90px.
+        final dry = room.getDryLayout(const BoxConstraints(maxWidth: 300));
+        expect(dry.width, closeTo(90.0, 1e-6));
+
+        // Also test after an unbounded (roomless) max-intrinsic query caches 60px on Padding.
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: UnconstrainedBox(
+                child: Inset(
+                  key: const ValueKey('unbounded_room'),
+                  insets: EdgeInsets.zero,
+                  room: true,
+                  child: FlexLine(
+                    children: [
+                      FlexCell(
+                        child: wrapWithIntrinsic ? IntrinsicWidth(child: child) : LastBaseline(child: child),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final uRoom = tester.renderObject<RenderBox>(find.byKey(const ValueKey('unbounded_room')));
+        expect(uRoom.getMaxIntrinsicWidth(double.infinity), closeTo(60.0, 1e-6));
+        expect(uRoom.getDryLayout(const BoxConstraints(maxWidth: 300)).width, closeTo(90.0, 1e-6));
+      }
+    },
+  );
+
+  testWidgets('Padding wrapper under fixed SizedBox updates dry layout, dry baseline, and fits: true accurately', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 200,
+            child: Inset(
+              key: const ValueKey('room'),
+              insets: EdgeInsets.zero,
+              room: true,
+              child: const SizedBox(
+                width: 50,
+                child: Padding(
+                  padding: EdgeInsets.zero,
+                  child: Inset(
+                    insets: EdgeInsets.zero,
+                    shares: EdgeInsets.only(top: 0.1),
+                    ofRoom: true,
+                    child: LineBox(child: Text('A', style: _style)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final room = tester.renderObject<RenderBox>(find.byKey(const ValueKey('room')));
+    final h200 = room.getDryLayout(const BoxConstraints(maxWidth: 200)).height;
+    final h300 = room.getDryLayout(const BoxConstraints(maxWidth: 300)).height;
+    expect(h300 - h200, closeTo(10.0, 1e-6));
+
+    // Must not trigger Flutter's box.dart:2127 cached dry baseline assert and must shift +10px.
+    final b200 = room.getDryBaseline(const BoxConstraints(maxWidth: 200), TextBaseline.alphabetic)!;
+    final b300 = room.getDryBaseline(const BoxConstraints(maxWidth: 300), TextBaseline.alphabetic)!;
+    expect(b300 - b200, closeTo(10.0, 1e-6));
+
+    // With fits: true, dry layout must match live layout (5px = 10% of fitted 50px width, not 0px).
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: Inset(
+            key: const ValueKey('fits_room'),
+            insets: EdgeInsets.zero,
+            room: true,
+            fits: true,
+            child: const SizedBox(
+              width: 50,
+              child: Padding(
+                padding: EdgeInsets.zero,
+                child: Inset(insets: EdgeInsets.zero, shares: EdgeInsets.only(top: 0.1), ofRoom: true),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final fitsRoom = tester.renderObject<RenderBox>(find.byKey(const ValueKey('fits_room')));
+    expect(fitsRoom.getDryLayout(const BoxConstraints(maxWidth: 300)).height, closeTo(5.0, 1e-6));
+    expect(tester.getSize(find.byKey(const ValueKey('fits_room'))).height, closeTo(5.0, 1e-6));
+  });
+
+  testWidgets('Tracks dry layout updates fixed-width Padding cell across room widths', (tester) async {
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 200,
+            child: Tracks(
+              key: const ValueKey('tracks'),
+              columns: const [TrackSize.flex(1)],
+              children: const [
+                TrackCell(
+                  room: true,
+                  width: 50,
+                  child: Padding(
+                    padding: EdgeInsets.zero,
+                    child: Inset(insets: EdgeInsets.zero, shares: EdgeInsets.only(bottom: 0.1), ofRoom: true),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final tracks = tester.renderObject<RenderBox>(find.byKey(const ValueKey('tracks')));
+    expect(tracks.getDryLayout(const BoxConstraints.tightFor(width: 200)).height, closeTo(20.0, 1e-6));
+    expect(tracks.getDryLayout(const BoxConstraints.tightFor(width: 300)).height, closeTo(30.0, 1e-6));
+  });
 }

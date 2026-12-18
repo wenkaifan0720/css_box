@@ -1120,6 +1120,9 @@ class RenderTracks extends RenderBox
         invokeLayoutCallback<BoxConstraints>((_) {
           for (final d in roomers) {
             d.markNeedsLayout();
+            for (var p = d.parent; p != null && !identical(p, this); p = p.parent) {
+              p.markNeedsLayout();
+            }
           }
         });
       } finally {
@@ -2765,32 +2768,41 @@ class _Grid {
     // Once the columns are sized, vertical contributions can already
     // resolve percentage padding against the area (CSS Grid 1 §6.4).
     // The item's own width may be only a fraction of that area.
-    if (item.child.parent case final RenderTracks host when sizing && item.data.room) {
-      host._offerRoom(item.child, parent.w ?? double.infinity);
+    final RenderTracks? roomHost = item.child.parent is RenderTracks && item.data.room
+        ? item.child.parent! as RenderTracks
+        : null;
+    if (roomHost != null && sizing) {
+      roomHost._offerRoom(item.child, parent.w ?? double.infinity);
     }
-    final measured = item.columnSubgrid != null && item.imposedColumns != null
-        ? _subgridHeight(item, asked)
-        : _measure(item.child, asked, (aw, ah), ratio);
-    final baseW = known.w ?? nodeSize.w ?? measured.w, baseH = known.h ?? nodeSize.h ?? measured.h;
-    var w = _clamp(baseW, nodeMin.w, nodeMax.w);
-    var h = _clamp(baseH, nodeMin.h, nodeMax.h);
-    // CSS 2.1 10.4 through the ratio: a clamp on one automatic axis
-    // re-derives the other, and otherwise the ratio's height is the least
-    // an automatic height can be -- held by its own floor and cap.
-    final autoW = known.w == null && stated.w == null, autoH = known.h == null && stated.h == null;
-    if (ratio != null && w != baseW && autoH) {
-      h = _clamp(w / ratio, nodeMin.h, nodeMax.h);
-    } else if (ratio != null && h != baseH && autoW && !minContentWidth) {
-      w = _clamp(h * ratio, nodeMin.w, nodeMax.w);
-    } else if (ratio != null && autoH) {
-      h = _fmax(h, _clamp(w / ratio, nodeMin.h, nodeMax.h));
+    final scopedRoom = roomHost != null && (roomHost._roomers[item.child]?.isNotEmpty ?? false);
+    if (scopedRoom) pushDryRoomScope(roomHost, roomHost._roomers[item.child]!);
+    try {
+      final measured = item.columnSubgrid != null && item.imposedColumns != null
+          ? _subgridHeight(item, asked)
+          : _measure(item.child, asked, (aw, ah), ratio);
+      final baseW = known.w ?? nodeSize.w ?? measured.w, baseH = known.h ?? nodeSize.h ?? measured.h;
+      var w = _clamp(baseW, nodeMin.w, nodeMax.w);
+      var h = _clamp(baseH, nodeMin.h, nodeMax.h);
+      // CSS 2.1 10.4 through the ratio: a clamp on one automatic axis
+      // re-derives the other, and otherwise the ratio's height is the least
+      // an automatic height can be -- held by its own floor and cap.
+      final autoW = known.w == null && stated.w == null, autoH = known.h == null && stated.h == null;
+      if (ratio != null && w != baseW && autoH) {
+        h = _clamp(w / ratio, nodeMin.h, nodeMax.h);
+      } else if (ratio != null && h != baseH && autoW && !minContentWidth) {
+        w = _clamp(h * ratio, nodeMin.w, nodeMax.w);
+      } else if (ratio != null && autoH) {
+        h = _fmax(h, _clamp(w / ratio, nodeMin.h, nodeMax.h));
+      }
+      final size = _Sz(_fmax(w, 0), _fmax(h, 0));
+      double? baseline;
+      if (!sizing && (baselines || aligned)) {
+        baseline = freshDryBaseline(item.child, BoxConstraints.tight(Size(size.w, size.h)), TextBaseline.alphabetic);
+      }
+      return _Leaf(size, through: !prevents && size.h == 0 && measured.h == 0, baseline: baseline);
+    } finally {
+      if (scopedRoom) popDryRoomScope();
     }
-    final size = _Sz(_fmax(w, 0), _fmax(h, 0));
-    double? baseline;
-    if (!sizing && (baselines || aligned)) {
-      baseline = dryBaselineOf(item.child, BoxConstraints.tight(Size(size.w, size.h)), TextBaseline.alphabetic);
-    }
-    return _Leaf(size, through: !prevents && size.h == 0 && measured.h == 0, baseline: baseline);
   }
 
   /// A Flutter child answering the grid's question. Every case is a question
@@ -2810,31 +2822,30 @@ class _Grid {
     final width =
         known.w ??
         (space.isMin
-            ? child.getMinIntrinsicWidth(at)
+            ? freshMinIntrinsicWidth(child, at)
             : space.isMax
-            ? child.getMaxIntrinsicWidth(at)
+            ? freshMaxIntrinsicWidth(child, at)
             : math.max(
-                child.getMinIntrinsicWidth(at),
-                child
-                    .getDryLayout(
-                      known.h != null
-                          ? BoxConstraints(maxWidth: math.max(0.0, space.value), minHeight: at, maxHeight: at)
-                          : ratio != null && ratio > 0
-                          ? BoxConstraints(
-                              maxWidth: math.max(0.0, space.value),
-                              maxHeight: math.max(0.0, space.value) / ratio,
-                            )
-                          : BoxConstraints(maxWidth: math.max(0.0, space.value)),
-                    )
-                    .width,
+                freshMinIntrinsicWidth(child, at),
+                freshDryLayout(
+                  child,
+                  known.h != null
+                      ? BoxConstraints(maxWidth: math.max(0.0, space.value), minHeight: at, maxHeight: at)
+                      : ratio != null && ratio > 0
+                      ? BoxConstraints(
+                          maxWidth: math.max(0.0, space.value),
+                          maxHeight: math.max(0.0, space.value) / ratio,
+                        )
+                      : BoxConstraints(maxWidth: math.max(0.0, space.value)),
+                ).width,
               ));
     // A height at a width the item is HELD to is a dry layout at that width,
     // not the height of a box merely offered it; an unbounded answer is no
     // answer, and the intrinsic is the same question asked of the content.
     final held = known.h == null && known.w != null
-        ? child.getDryLayout(BoxConstraints.tightFor(width: width)).height
+        ? freshDryLayout(child, BoxConstraints.tightFor(width: width)).height
         : null;
-    return _Sz(width, known.h ?? (held != null && held.isFinite ? held : child.getMaxIntrinsicHeight(width)));
+    return _Sz(width, known.h ?? (held != null && held.isFinite ? held : freshMaxIntrinsicHeight(child, width)));
   }
 
   /// A measurement of [item] on one axis (Taffy `measure_child_size`).

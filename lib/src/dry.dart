@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show internal;
+import 'package:flutter/foundation.dart' show internal, protected;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show Ticker, TickerCallback, TickerProvider;
 
@@ -260,6 +260,29 @@ bool inDryRoomScope(RenderBox box) {
 /// ([inDryRoomScope]), where stale Flutter caches must be bypassed.
 @internal
 mixin KeptUnderHatch on RenderBox {
+  /// Whether an intrinsic or dry query bypassed Flutter's `_layoutCacheStorage`
+  /// on this box (either via [inDryRoomScope] or a room-reading override).
+  /// Mirrors Flutter's `RenderBox.markNeedsLayout` parent coupling so mutating
+  /// this box under tight constraints still invalidates parents that queried it.
+  bool _uncachedQueried = false;
+
+  /// Records that a parent queried an intrinsic or dry measurement on this box
+  /// without populating Flutter's `_layoutCacheStorage`.
+  @protected
+  void markUncachedQuery() => _uncachedQueried = true;
+
+  @override
+  void markNeedsLayout() {
+    if (_uncachedQueried) {
+      _uncachedQueried = false;
+      if (parent != null) {
+        markParentNeedsLayout();
+        return;
+      }
+    }
+    super.markNeedsLayout();
+  }
+
   R _keep<R>(Object question, R Function() ask) {
     final kept = _kept;
     if (kept == null) return ask();
@@ -270,18 +293,28 @@ mixin KeptUnderHatch on RenderBox {
     return answer;
   }
 
+  R _freshOrSuper<R>(R Function() compute, R Function() cached) {
+    if (inDryRoomScope(this)) {
+      _uncachedQueried = true;
+      return compute();
+    }
+    return cached();
+  }
+
   @override
   Size getDryLayout(covariant BoxConstraints constraints) => _keep((
     this,
     0,
     constraints,
-  ), () => inDryRoomScope(this) ? computeDryLayout(constraints) : super.getDryLayout(constraints));
+  ), () => _freshOrSuper(() => computeDryLayout(constraints), () => super.getDryLayout(constraints)));
 
   @override
   double? getDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) => _keep(
     (this, 1, constraints, baseline),
-    () =>
-        inDryRoomScope(this) ? computeDryBaseline(constraints, baseline) : super.getDryBaseline(constraints, baseline),
+    () => _freshOrSuper(
+      () => computeDryBaseline(constraints, baseline),
+      () => super.getDryBaseline(constraints, baseline),
+    ),
   );
 
   @override
@@ -289,28 +322,28 @@ mixin KeptUnderHatch on RenderBox {
     this,
     2,
     height,
-  ), () => inDryRoomScope(this) ? computeMinIntrinsicWidth(height) : super.getMinIntrinsicWidth(height));
+  ), () => _freshOrSuper(() => computeMinIntrinsicWidth(height), () => super.getMinIntrinsicWidth(height)));
 
   @override
   double getMaxIntrinsicWidth(double height) => _keep((
     this,
     3,
     height,
-  ), () => inDryRoomScope(this) ? computeMaxIntrinsicWidth(height) : super.getMaxIntrinsicWidth(height));
+  ), () => _freshOrSuper(() => computeMaxIntrinsicWidth(height), () => super.getMaxIntrinsicWidth(height)));
 
   @override
   double getMinIntrinsicHeight(double width) => _keep((
     this,
     4,
     width,
-  ), () => inDryRoomScope(this) ? computeMinIntrinsicHeight(width) : super.getMinIntrinsicHeight(width));
+  ), () => _freshOrSuper(() => computeMinIntrinsicHeight(width), () => super.getMinIntrinsicHeight(width)));
 
   @override
   double getMaxIntrinsicHeight(double width) => _keep((
     this,
     5,
     width,
-  ), () => inDryRoomScope(this) ? computeMaxIntrinsicHeight(width) : super.getMaxIntrinsicHeight(width));
+  ), () => _freshOrSuper(() => computeMaxIntrinsicHeight(width), () => super.getMaxIntrinsicHeight(width)));
 }
 
 /// A box of css_box's that asks what it holds for a dry baseline only

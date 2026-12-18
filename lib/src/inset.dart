@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show internal;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'baseline.dart' show RenderEdgeBaseline, RenderLastBaseline, RenderMiddleBaseline, RenderTopBaseline;
 import 'dry.dart';
 
 /// [Padding], with the assertion lifted: an inset may be negative, and a
@@ -471,7 +472,7 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
     touchesRoom();
     final was = _sizing;
     _sizing = true;
-    final scoped = !was && _offered != null;
+    final scoped = !was;
     if (scoped) pushDryRoomScope(this, _dependants);
     try {
       return measure();
@@ -541,7 +542,10 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
     final e = _at(width);
     if (_height case final h?) return math.max(h, e.top + e.bottom);
     return _outer(
-      guardedSize(child, () => child?.getMinIntrinsicHeight(math.max(0.0, width - e.left - e.right)) ?? 0.0),
+      guardedSize(
+        child,
+        () => child == null ? 0.0 : freshMinIntrinsicHeight(child!, math.max(0.0, width - e.left - e.right)),
+      ),
       e.top + e.bottom,
     );
   });
@@ -551,7 +555,10 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
     final e = _at(width);
     if (_height case final h?) return math.max(h, e.top + e.bottom);
     return _outer(
-      guardedSize(child, () => child?.getMaxIntrinsicHeight(math.max(0.0, width - e.left - e.right)) ?? 0.0),
+      guardedSize(
+        child,
+        () => child == null ? 0.0 : freshMaxIntrinsicHeight(child!, math.max(0.0, width - e.left - e.right)),
+      ),
       e.top + e.bottom,
     );
   });
@@ -562,32 +569,42 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
   /// Flutter keeps each answer a box gives by the question it was asked,
   /// and a share of a room asked twice the same question -- its width, its
   /// height, its dry size or its dry baseline -- in two rooms of different
-  /// widths would answer the first room's. Each is worked out afresh instead.
+  /// widths would answer the first room's. Each is worked out afresh instead,
+  /// recording [markUncachedQuery] so mutating this box under tight constraints
+  /// still invalidates parents that queried it.
   bool get _readsRoom => _ofRoom && (_shares != EdgeInsets.zero || _mostShares != EdgeInsets.zero);
+
+  R _roomFresh<R>(R Function() compute, R Function() cached) {
+    if (_readsRoom) {
+      markUncachedQuery();
+      return compute();
+    }
+    return cached();
+  }
 
   @override
   double getMinIntrinsicWidth(double height) =>
-      _readsRoom ? computeMinIntrinsicWidth(height) : super.getMinIntrinsicWidth(height);
+      _roomFresh(() => computeMinIntrinsicWidth(height), () => super.getMinIntrinsicWidth(height));
 
   @override
   double getMaxIntrinsicWidth(double height) =>
-      _readsRoom ? computeMaxIntrinsicWidth(height) : super.getMaxIntrinsicWidth(height);
+      _roomFresh(() => computeMaxIntrinsicWidth(height), () => super.getMaxIntrinsicWidth(height));
 
   @override
   double getMinIntrinsicHeight(double width) =>
-      _readsRoom ? computeMinIntrinsicHeight(width) : super.getMinIntrinsicHeight(width);
+      _roomFresh(() => computeMinIntrinsicHeight(width), () => super.getMinIntrinsicHeight(width));
 
   @override
   double getMaxIntrinsicHeight(double width) =>
-      _readsRoom ? computeMaxIntrinsicHeight(width) : super.getMaxIntrinsicHeight(width);
+      _roomFresh(() => computeMaxIntrinsicHeight(width), () => super.getMaxIntrinsicHeight(width));
 
   @override
   Size getDryLayout(covariant BoxConstraints constraints) =>
-      _readsRoom ? computeDryLayout(constraints) : super.getDryLayout(constraints);
+      _roomFresh(() => computeDryLayout(constraints), () => super.getDryLayout(constraints));
 
   @override
   double? getDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) =>
-      _readsRoom ? computeDryBaseline(constraints, baseline) : super.getDryBaseline(constraints, baseline);
+      _roomFresh(() => computeDryBaseline(constraints, baseline), () => super.getDryBaseline(constraints, baseline));
 
   @override
   double? computeDistanceToActualBaseline(TextBaseline baseline) {
@@ -600,10 +617,10 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
     final c = child;
     if (c == null) return null;
     if (_room && _fits) {
-      constraints = constraints.tighten(width: _fitWidth(constraints, (k) => guardedSize(c, () => c.getDryLayout(k))));
+      constraints = constraints.tighten(width: _fitWidth(constraints, (k) => freshDryLayout(c, k)));
     }
     return _offering(constraints.maxWidth, () {
-      final b = dryBaselineOf(c, _forChild(constraints), baseline);
+      final b = freshDryBaseline(c, _forChild(constraints), baseline);
       return b == null ? null : b + _at(constraints.maxWidth).top;
     });
   }
@@ -613,10 +630,10 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
     final c = child;
     if (c == null) return null;
     if (_room && _fits) {
-      constraints = constraints.tighten(width: _fitWidth(constraints, (k) => guardedSize(c, () => c.getDryLayout(k))));
+      constraints = constraints.tighten(width: _fitWidth(constraints, (k) => freshDryLayout(c, k)));
     }
     return _offering(constraints.maxWidth, () {
-      final b = dryLastBaselineOf(c, _forChild(constraints), baseline);
+      final b = freshDryLastBaseline(c, _forChild(constraints), baseline);
       return b == null ? null : b + _at(constraints.maxWidth).top;
     });
   }
@@ -637,12 +654,12 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
     // width they are a share of from here (see [Inset.room]), and what a
     // layout offered is kept intact for when it runs.
     if (_room && _fits && c != null) {
-      constraints = constraints.tighten(width: _fitWidth(constraints, (k) => guardedSize(c, () => c.getDryLayout(k))));
+      constraints = constraints.tighten(width: _fitWidth(constraints, (k) => freshDryLayout(c, k)));
     }
     return _offering(constraints.maxWidth, () {
       final e = _at(constraints.maxWidth);
       if (c == null) return constraints.constrain(_around(Size.zero, e));
-      return constraints.constrain(_around(guardedSize(c, () => c.getDryLayout(_forChild(constraints))), e));
+      return constraints.constrain(_around(freshDryLayout(c, _forChild(constraints)), e));
     });
   }
 
@@ -689,6 +706,40 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
     size = this.constraints.constrain(_around(c.size, e));
   }
 
+  static bool _isPassthroughProxy(RenderBox box) =>
+      box is RenderDecoratedBox ||
+      box is RenderTransform ||
+      box is RenderOpacity ||
+      box is RenderAnimatedOpacity ||
+      box is RenderClipRect ||
+      box is RenderClipRRect ||
+      box is RenderClipOval ||
+      box is RenderClipPath ||
+      box is RenderSemanticsAnnotations ||
+      box is RenderExcludeSemantics ||
+      box is RenderMergeSemantics ||
+      box is RenderBlockSemantics ||
+      box is RenderMouseRegion ||
+      box is RenderPointerListener ||
+      box is RenderIgnorePointer ||
+      box is RenderAbsorbPointer ||
+      box is RenderMetaData ||
+      box is RenderRepaintBoundary ||
+      box is RenderIgnoreBaseline ||
+      box is RenderCustomPaint ||
+      box is RenderPhysicalModel ||
+      box is RenderPhysicalShape ||
+      box is RenderShaderMask ||
+      box is RenderBackdropFilter ||
+      box is RenderFractionalTranslation ||
+      box is RenderAnnotatedRegion ||
+      box is RenderTapRegion ||
+      box is RenderLeaderLayer ||
+      box is RenderFollowerLayer ||
+      box is RenderProxyBoxWithHitTestBehavior;
+
+  static double _applyStep(double input, double? step) => step == null ? input : (input / step).ceil() * step;
+
   /// Computes a fresh intrinsic width for [box] bypassing stale Flutter proxy
   /// caches whenever a room above it is temporarily offering a different width
   /// during a dry pass ([pushDryRoomScope]).
@@ -730,40 +781,251 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
       final c = box.child;
       return c == null ? 0.0 : _freshWidth(c, height, max: max);
     }
-    if (box is RenderDecoratedBox ||
-        box is RenderTransform ||
-        box is RenderOpacity ||
-        box is RenderAnimatedOpacity ||
-        box is RenderClipRect ||
-        box is RenderClipRRect ||
-        box is RenderClipOval ||
-        box is RenderClipPath ||
-        box is RenderSemanticsAnnotations ||
-        box is RenderExcludeSemantics ||
-        box is RenderMergeSemantics ||
-        box is RenderBlockSemantics ||
-        box is RenderMouseRegion ||
-        box is RenderPointerListener ||
-        box is RenderIgnorePointer ||
-        box is RenderAbsorbPointer ||
-        box is RenderMetaData ||
-        box is RenderRepaintBoundary ||
-        box is RenderIgnoreBaseline ||
-        box is RenderCustomPaint ||
-        box is RenderPhysicalModel ||
-        box is RenderPhysicalShape ||
-        box is RenderShaderMask ||
-        box is RenderBackdropFilter ||
-        box is RenderFractionalTranslation ||
-        box is RenderAnnotatedRegion ||
-        box is RenderTapRegion ||
-        box is RenderLeaderLayer ||
-        box is RenderFollowerLayer ||
-        box is RenderProxyBoxWithHitTestBehavior) {
+    if (box is RenderIntrinsicWidth) {
+      final c = box.child;
+      if (c == null) return 0.0;
+      return _applyStep(_freshWidth(c, height, max: true), box.stepWidth);
+    }
+    if (box is RenderIntrinsicHeight) {
+      final c = box.child;
+      if (c == null) return 0.0;
+      final h = height.isFinite ? height : _freshHeight(c, double.infinity, max: true);
+      return _freshWidth(c, h, max: max);
+    }
+    if (box is RenderLastBaseline ||
+        box is RenderEdgeBaseline ||
+        box is RenderMiddleBaseline ||
+        box is RenderTopBaseline ||
+        _isPassthroughProxy(box)) {
       final c = (box as RenderObjectWithChildMixin<RenderBox>).child;
       return c == null ? 0.0 : _freshWidth(c, height, max: max);
     }
     return max ? box.computeMaxIntrinsicWidth(height) : box.computeMinIntrinsicWidth(height);
+  }
+
+  /// Computes a fresh intrinsic height for [box] bypassing stale Flutter proxy
+  /// caches during a dry room scope ([pushDryRoomScope]).
+  static double _freshHeight(RenderBox box, double width, {required bool max}) {
+    if (!inDryRoomScope(box)) {
+      return max ? box.getMaxIntrinsicHeight(width) : box.getMinIntrinsicHeight(width);
+    }
+    if (box is RenderInset) {
+      return max ? box.computeMaxIntrinsicHeight(width) : box.computeMinIntrinsicHeight(width);
+    }
+    if (box is RenderPadding) {
+      final resolved = box.padding.resolve(box.textDirection);
+      final c = box.child;
+      if (c == null) return resolved.vertical;
+      return resolved.vertical + _freshHeight(c, math.max(0.0, width - resolved.horizontal), max: max);
+    }
+    if (box is RenderConstrainedBox) {
+      final ac = box.additionalConstraints;
+      if (ac.hasBoundedHeight && ac.hasTightHeight) return ac.minHeight;
+      final c = box.child;
+      final h = c == null ? 0.0 : _freshHeight(c, width, max: max);
+      return ac.hasInfiniteHeight ? h : ac.constrainHeight(h);
+    }
+    if (box is RenderPositionedBox) {
+      final c = box.child;
+      return (c == null ? 0.0 : _freshHeight(c, width, max: max)) * (box.heightFactor ?? 1.0);
+    }
+    if (box is RenderOffstage) {
+      if (box.offstage) return 0.0;
+      final c = box.child;
+      return c == null ? 0.0 : _freshHeight(c, width, max: max);
+    }
+    if (box is RenderAspectRatio) {
+      if (width.isFinite) return width / box.aspectRatio;
+      final c = box.child;
+      return c == null ? 0.0 : _freshHeight(c, width, max: max);
+    }
+    if (box is RenderLimitedBox) {
+      final c = box.child;
+      return c == null ? 0.0 : _freshHeight(c, width, max: max);
+    }
+    if (box is RenderIntrinsicWidth) {
+      final c = box.child;
+      if (c == null) return 0.0;
+      final w = width.isFinite ? width : _applyStep(_freshWidth(c, double.infinity, max: true), box.stepWidth);
+      return _applyStep(_freshHeight(c, w, max: max), box.stepHeight);
+    }
+    if (box is RenderIntrinsicHeight) {
+      final c = box.child;
+      return c == null ? 0.0 : _freshHeight(c, width, max: true);
+    }
+    if (box is RenderLastBaseline ||
+        box is RenderEdgeBaseline ||
+        box is RenderMiddleBaseline ||
+        box is RenderTopBaseline ||
+        _isPassthroughProxy(box)) {
+      final c = (box as RenderObjectWithChildMixin<RenderBox>).child;
+      return c == null ? 0.0 : _freshHeight(c, width, max: max);
+    }
+    return max ? box.computeMaxIntrinsicHeight(width) : box.computeMinIntrinsicHeight(width);
+  }
+
+  /// Computes a fresh dry layout for [box] bypassing stale Flutter proxy
+  /// caches during a dry room scope ([pushDryRoomScope]).
+  static Size _freshDryLayout(RenderBox box, BoxConstraints constraints) {
+    if (!inDryRoomScope(box)) {
+      return guardedSize(box, () => box.getDryLayout(constraints));
+    }
+    if (box is RenderInset) return box.computeDryLayout(constraints);
+    if (box is RenderPadding) {
+      final resolved = box.padding.resolve(box.textDirection);
+      final c = box.child;
+      if (c == null) return constraints.constrain(Size(resolved.horizontal, resolved.vertical));
+      final inner = _freshDryLayout(c, constraints.deflate(resolved));
+      return constraints.constrain(Size(resolved.horizontal + inner.width, resolved.vertical + inner.height));
+    }
+    if (box is RenderConstrainedBox) {
+      final enforced = box.additionalConstraints.enforce(constraints);
+      final c = box.child;
+      return c == null ? enforced.constrain(Size.zero) : _freshDryLayout(c, enforced);
+    }
+    if (box is RenderPositionedBox) {
+      final shrinkW = box.widthFactor != null || constraints.maxWidth == double.infinity;
+      final shrinkH = box.heightFactor != null || constraints.maxHeight == double.infinity;
+      final c = box.child;
+      if (c == null) {
+        return constraints.constrain(Size(shrinkW ? 0.0 : double.infinity, shrinkH ? 0.0 : double.infinity));
+      }
+      final s = _freshDryLayout(c, constraints.loosen());
+      return constraints.constrain(
+        Size(
+          shrinkW ? s.width * (box.widthFactor ?? 1.0) : double.infinity,
+          shrinkH ? s.height * (box.heightFactor ?? 1.0) : double.infinity,
+        ),
+      );
+    }
+    if (box is RenderOffstage) {
+      if (box.offstage) return constraints.smallest;
+      final c = box.child;
+      return c == null ? constraints.smallest : _freshDryLayout(c, constraints);
+    }
+    if (box is RenderAspectRatio) return box.getDryLayout(constraints);
+    if (box is RenderLimitedBox) {
+      final c = box.child;
+      if (c == null) return constraints.smallest;
+      final lc = BoxConstraints(
+        minWidth: constraints.minWidth,
+        maxWidth: constraints.hasBoundedWidth ? constraints.maxWidth : constraints.constrainWidth(box.maxWidth),
+        minHeight: constraints.minHeight,
+        maxHeight: constraints.hasBoundedHeight ? constraints.maxHeight : constraints.constrainHeight(box.maxHeight),
+      );
+      return constraints.constrain(_freshDryLayout(c, lc));
+    }
+    if (box is RenderIntrinsicWidth) {
+      final c = box.child;
+      if (c == null) return constraints.smallest;
+      final childC = constraints.tighten(
+        width: constraints.hasTightWidth
+            ? null
+            : _applyStep(_freshWidth(c, constraints.maxHeight, max: true), box.stepWidth),
+        height: box.stepHeight == null
+            ? null
+            : _applyStep(_freshHeight(c, constraints.maxWidth, max: true), box.stepHeight),
+      );
+      return _freshDryLayout(c, childC);
+    }
+    if (box is RenderIntrinsicHeight) {
+      final c = box.child;
+      if (c == null) return constraints.smallest;
+      final childC = constraints.hasTightHeight
+          ? constraints
+          : constraints.tighten(height: _freshHeight(c, constraints.maxWidth, max: true));
+      return _freshDryLayout(c, childC);
+    }
+    if (box is RenderLastBaseline ||
+        box is RenderEdgeBaseline ||
+        box is RenderMiddleBaseline ||
+        box is RenderTopBaseline ||
+        _isPassthroughProxy(box)) {
+      final c = (box as RenderObjectWithChildMixin<RenderBox>).child;
+      return c == null ? constraints.smallest : _freshDryLayout(c, constraints);
+    }
+    return guardedSize(box, () => box.computeDryLayout(constraints));
+  }
+
+  /// Computes a fresh dry first or last baseline for [box] bypassing stale
+  /// Flutter proxy caches during a dry room scope ([pushDryRoomScope]).
+  static double? _freshDryBaseline(
+    RenderBox box,
+    BoxConstraints constraints,
+    TextBaseline baseline, {
+    required bool last,
+  }) {
+    if (!inDryRoomScope(box)) {
+      return last ? dryLastBaselineOf(box, constraints, baseline) : dryBaselineOf(box, constraints, baseline);
+    }
+    if (box is RenderIgnoreBaseline) return null;
+    if (box is RenderInset) {
+      return last ? box.dryLastBaseline(constraints, baseline) : box.computeDryBaseline(constraints, baseline);
+    }
+    if (box is RenderLastBaseline) {
+      final c = box.child;
+      return c == null ? null : _freshDryBaseline(c, constraints, baseline, last: true);
+    }
+    if (box is RenderPadding) {
+      final c = box.child;
+      if (c == null) return null;
+      final resolved = box.padding.resolve(box.textDirection);
+      final b = _freshDryBaseline(c, constraints.deflate(resolved), baseline, last: last);
+      return b == null ? null : b + resolved.top;
+    }
+    if (box is RenderConstrainedBox) {
+      final c = box.child;
+      return c == null
+          ? null
+          : _freshDryBaseline(c, box.additionalConstraints.enforce(constraints), baseline, last: last);
+    }
+    if (box is RenderOffstage) {
+      if (box.offstage) return null;
+      final c = box.child;
+      return c == null ? null : _freshDryBaseline(c, constraints, baseline, last: last);
+    }
+    if (box is RenderAspectRatio) {
+      final c = box.child;
+      if (c == null) return null;
+      return _freshDryBaseline(c, BoxConstraints.tight(box.getDryLayout(constraints)), baseline, last: last);
+    }
+    if (box is RenderLimitedBox) {
+      final c = box.child;
+      if (c == null) return null;
+      final lc = BoxConstraints(
+        minWidth: constraints.minWidth,
+        maxWidth: constraints.hasBoundedWidth ? constraints.maxWidth : constraints.constrainWidth(box.maxWidth),
+        minHeight: constraints.minHeight,
+        maxHeight: constraints.hasBoundedHeight ? constraints.maxHeight : constraints.constrainHeight(box.maxHeight),
+      );
+      return _freshDryBaseline(c, lc, baseline, last: last);
+    }
+    if (box is RenderIntrinsicWidth) {
+      final c = box.child;
+      if (c == null) return null;
+      final childC = constraints.tighten(
+        width: constraints.hasTightWidth
+            ? null
+            : _applyStep(_freshWidth(c, constraints.maxHeight, max: true), box.stepWidth),
+        height: box.stepHeight == null
+            ? null
+            : _applyStep(_freshHeight(c, constraints.maxWidth, max: true), box.stepHeight),
+      );
+      return _freshDryBaseline(c, childC, baseline, last: last);
+    }
+    if (box is RenderIntrinsicHeight) {
+      final c = box.child;
+      if (c == null) return null;
+      final childC = constraints.hasTightHeight
+          ? constraints
+          : constraints.tighten(height: _freshHeight(c, constraints.maxWidth, max: true));
+      return _freshDryBaseline(c, childC, baseline, last: last);
+    }
+    if (_isPassthroughProxy(box)) {
+      final c = (box as RenderObjectWithChildMixin<RenderBox>).child;
+      return c == null ? null : _freshDryBaseline(c, constraints, baseline, last: last);
+    }
+    return last ? dryLastBaselineOf(box, constraints, baseline) : dryBaselineOf(box, constraints, baseline);
   }
 }
 
@@ -778,3 +1040,36 @@ double freshMinIntrinsicWidth(RenderBox box, double height) =>
 @internal
 double freshMaxIntrinsicWidth(RenderBox box, double height) =>
     hasDryRoomScope ? RenderInset._freshWidth(box, height, max: true) : box.getMaxIntrinsicWidth(height);
+
+/// [RenderBox.getMinIntrinsicHeight], bypassing stale Flutter wrapper caches
+/// when [box] contains a room dependant whose room is dry-offering a new width.
+@internal
+double freshMinIntrinsicHeight(RenderBox box, double width) =>
+    hasDryRoomScope ? RenderInset._freshHeight(box, width, max: false) : box.getMinIntrinsicHeight(width);
+
+/// [RenderBox.getMaxIntrinsicHeight], bypassing stale Flutter wrapper caches
+/// when [box] contains a room dependant whose room is dry-offering a new width.
+@internal
+double freshMaxIntrinsicHeight(RenderBox box, double width) =>
+    hasDryRoomScope ? RenderInset._freshHeight(box, width, max: true) : box.getMaxIntrinsicHeight(width);
+
+/// [RenderBox.getDryLayout], bypassing stale Flutter wrapper caches when [box]
+/// contains a room dependant whose room is dry-offering a new width.
+@internal
+Size freshDryLayout(RenderBox box, BoxConstraints constraints) => hasDryRoomScope
+    ? RenderInset._freshDryLayout(box, constraints)
+    : guardedSize(box, () => box.getDryLayout(constraints));
+
+/// [dryBaselineOf], bypassing stale Flutter wrapper caches when [box] contains
+/// a room dependant whose room is dry-offering a new width.
+@internal
+double? freshDryBaseline(RenderBox box, BoxConstraints constraints, TextBaseline baseline) => hasDryRoomScope
+    ? RenderInset._freshDryBaseline(box, constraints, baseline, last: false)
+    : dryBaselineOf(box, constraints, baseline);
+
+/// [dryLastBaselineOf], bypassing stale Flutter wrapper caches when [box]
+/// contains a room dependant whose room is dry-offering a new width.
+@internal
+double? freshDryLastBaseline(RenderBox box, BoxConstraints constraints, TextBaseline baseline) => hasDryRoomScope
+    ? RenderInset._freshDryBaseline(box, constraints, baseline, last: true)
+    : dryLastBaselineOf(box, constraints, baseline);
