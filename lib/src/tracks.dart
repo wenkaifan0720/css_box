@@ -1047,10 +1047,17 @@ class RenderTracks extends RenderBox
     final key = '${constraints.minWidth},${constraints.maxWidth},${constraints.minHeight},${constraints.maxHeight}';
     final known = _answers['b$key'] ?? (baselines ? null : _answers['s$key']);
     if (known is (Size, double?)) return known;
-    final (size, baseline, _) = _layOut(constraints, baselines: baselines);
-    final out = (size, baseline);
-    _answers['${baselines ? 'b' : 's'}$key'] = out;
-    return out;
+    final saved = Map<RenderBox, double>.of(_rooms);
+    try {
+      final (size, baseline, _) = _layOut(constraints, baselines: baselines);
+      final out = (size, baseline);
+      _answers['${baselines ? 'b' : 's'}$key'] = out;
+      return out;
+    } finally {
+      _rooms
+        ..clear()
+        ..addAll(saved);
+    }
   }
 
   @override
@@ -1100,12 +1107,37 @@ class RenderTracks extends RenderBox
     }
   }
 
+  /// Whether [performLayout] is currently executing on this grid.
+  bool _laying = false;
+
+  void _redoRoomers(Iterable<RenderInset> roomers) {
+    if (roomers.isEmpty) return;
+    _imposing = true;
+    try {
+      invokeLayoutCallback<BoxConstraints>((_) {
+        for (final d in roomers) {
+          d.markNeedsLayout();
+          for (var p = d.parent; p != null && !identical(p, this); p = p.parent) {
+            p.markNeedsLayout();
+          }
+        }
+      });
+    } finally {
+      _imposing = false;
+    }
+  }
+
   /// The area [child] is placed in is [width] wide, for the shares inside
   /// it ([roomOf]) -- or none yet, infinite.
   void _offerRoom(RenderBox child, double width) {
     if (!(child.parentData! as TrackCellParentData).room) return;
     touchesRoom();
+    final prev = _rooms[child];
     _rooms[child] = width;
+    if (_laying && prev != width) {
+      final roomers = _roomers[child];
+      if (roomers != null && roomers.isNotEmpty) _redoRoomers(roomers);
+    }
   }
 
   @override
@@ -1114,38 +1146,29 @@ class RenderTracks extends RenderBox
     // box inside that reads it measured at the last one: every box that
     // does is laid out again, and measured again, with this grid.
     final roomers = [for (final set in _roomers.values) ...set];
-    if (roomers.isNotEmpty) {
-      _imposing = true;
-      try {
-        invokeLayoutCallback<BoxConstraints>((_) {
-          for (final d in roomers) {
-            d.markNeedsLayout();
-            for (var p = d.parent; p != null && !identical(p, this); p = p.parent) {
-              p.markNeedsLayout();
-            }
-          }
-        });
-      } finally {
-        _imposing = false;
+    _redoRoomers(roomers);
+    _laying = true;
+    try {
+      final (size, _, items) = _layOut(constraints);
+      this.size = size;
+      for (final item in items) {
+        final w = item.outW.isFinite
+            ? item.outW
+            : guardedSize(item.child, () => item.child.getMaxIntrinsicWidth(double.infinity));
+        final h = item.outH.isFinite
+            ? item.outH
+            : guardedSize(item.child, () => item.child.getMaxIntrinsicHeight(w.isFinite ? w : 0));
+        if ((item.subgrid, item.imposed) case (final sub?, final rows?)) {
+          invokeLayoutCallback<BoxConstraints>((_) => sub._impose(rows));
+        }
+        if ((item.columnSubgrid, item.imposedColumns) case (final sub?, final columns?)) {
+          invokeLayoutCallback<BoxConstraints>((_) => sub._imposeColumns(columns));
+        }
+        item.child.layout(BoxConstraints.tight(Size(w.isFinite ? w : 0, h.isFinite ? h : 0)), parentUsesSize: true);
+        (item.child.parentData! as TrackCellParentData).offset = Offset(item.x, item.outY);
       }
-    }
-    final (size, _, items) = _layOut(constraints);
-    this.size = size;
-    for (final item in items) {
-      final w = item.outW.isFinite
-          ? item.outW
-          : guardedSize(item.child, () => item.child.getMaxIntrinsicWidth(double.infinity));
-      final h = item.outH.isFinite
-          ? item.outH
-          : guardedSize(item.child, () => item.child.getMaxIntrinsicHeight(w.isFinite ? w : 0));
-      if ((item.subgrid, item.imposed) case (final sub?, final rows?)) {
-        invokeLayoutCallback<BoxConstraints>((_) => sub._impose(rows));
-      }
-      if ((item.columnSubgrid, item.imposedColumns) case (final sub?, final columns?)) {
-        invokeLayoutCallback<BoxConstraints>((_) => sub._imposeColumns(columns));
-      }
-      item.child.layout(BoxConstraints.tight(Size(w.isFinite ? w : 0, h.isFinite ? h : 0)), parentUsesSize: true);
-      (item.child.parentData! as TrackCellParentData).offset = Offset(item.x, item.outY);
+    } finally {
+      _laying = false;
     }
   }
 
@@ -2774,7 +2797,7 @@ class _Grid {
     if (roomHost != null && sizing) {
       roomHost._offerRoom(item.child, parent.w ?? double.infinity);
     }
-    final scopedRoom = roomHost != null && (roomHost._roomers[item.child]?.isNotEmpty ?? false);
+    final scopedRoom = roomHost != null && !roomHost._laying && (roomHost._roomers[item.child]?.isNotEmpty ?? false);
     if (scopedRoom) pushDryRoomScope(roomHost, roomHost._roomers[item.child]!);
     try {
       final measured = item.columnSubgrid != null && item.imposedColumns != null

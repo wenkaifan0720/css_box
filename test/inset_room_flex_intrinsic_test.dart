@@ -576,4 +576,142 @@ void main() {
     expect(tracks.getDryLayout(const BoxConstraints.tightFor(width: 200)).height, closeTo(20.0, 1e-6));
     expect(tracks.getDryLayout(const BoxConstraints.tightFor(width: 300)).height, closeTo(30.0, 1e-6));
   });
+
+  testWidgets('Tracks live resize then mutating tight Padding room cell share invalidates auto-row height', (
+    tester,
+  ) async {
+    Widget tree(double width, double bottomShare) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: width,
+          child: Tracks(
+            key: const ValueKey('tracks_live'),
+            columns: const [TrackSize.flex(1)],
+            children: [
+              TrackCell(
+                room: true,
+                width: 50,
+                child: Padding(
+                  padding: EdgeInsets.zero,
+                  child: Inset(
+                    insets: EdgeInsets.zero,
+                    shares: EdgeInsets.only(bottom: bottomShare),
+                    ofRoom: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(tree(200, 0.1));
+    expect(tester.getSize(find.byKey(const ValueKey('tracks_live'))).height, closeTo(20.0, 1e-6));
+
+    // Live resize 200 -> 300: auto-row becomes 30px and preserves dependency through Padding.
+    await tester.pumpWidget(tree(300, 0.1));
+    expect(tester.getSize(find.byKey(const ValueKey('tracks_live'))).height, closeTo(30.0, 1e-6));
+
+    // Mutate only the cell's bottom share 10% -> 20% at fixed room 300: auto-row must grow 30 -> 60.
+    await tester.pumpWidget(tree(300, 0.2));
+    expect(tester.getSize(find.byKey(const ValueKey('tracks_live'))).height, closeTo(60.0, 1e-6));
+  });
+
+  testWidgets('KeptUnderHatch.markNeedsLayout clears actual baseline cache after intrinsic query and share mutation', (
+    tester,
+  ) async {
+    Widget tree(double topShare) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 200,
+          child: Inset(
+            insets: EdgeInsets.zero,
+            room: true,
+            child: Row(
+              key: const ValueKey('row'),
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Inset(
+                  key: const ValueKey('bl_item'),
+                  insets: EdgeInsets.zero,
+                  shares: EdgeInsets.only(top: topShare),
+                  ofRoom: true,
+                  child: const LineBox(child: Text('A', style: _style)),
+                ),
+                const LineBox(
+                  key: ValueKey('peer'),
+                  child: Text('B', style: _style),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(tree(0.1));
+    final item = tester.renderObject<RenderBox>(find.byKey(const ValueKey('bl_item')));
+    // Trigger _uncachedQueried via an intrinsic width query before mutating topShare.
+    item.getMaxIntrinsicWidth(double.infinity);
+    final peerTopBefore = tester.getTopLeft(find.byKey(const ValueKey('peer'))).dy;
+
+    // Mutate top share 10% (20px) -> 20% (40px): actual baseline cache MUST clear so peer shifts down +20px.
+    await tester.pumpWidget(tree(0.2));
+    final peerTopAfter = tester.getTopLeft(find.byKey(const ValueKey('peer'))).dy;
+    expect(peerTopAfter - peerTopBefore, closeTo(20.0, 1e-6));
+  });
+
+  testWidgets('FlexLine with start alignment inside Inset(room: true) updates dry height and baseline across widths', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 200,
+            child: Inset(
+              key: const ValueKey('room'),
+              insets: EdgeInsets.zero,
+              room: true,
+              child: const FlexLine(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FlexCell(
+                    child: SizedBox(
+                      width: 50,
+                      child: Padding(
+                        padding: EdgeInsets.zero,
+                        child: Inset(
+                          insets: EdgeInsets.zero,
+                          shares: EdgeInsets.only(top: 0.1),
+                          ofRoom: true,
+                          child: LineBox(child: Text('A', style: _style)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final room = tester.renderObject<RenderBox>(find.byKey(const ValueKey('room')));
+    final h200 = room.getDryLayout(const BoxConstraints(maxWidth: 200)).height;
+    final h300 = room.getDryLayout(const BoxConstraints(maxWidth: 300)).height;
+    expect(h300 - h200, closeTo(10.0, 1e-6));
+
+    final b200 = room.getDryBaseline(const BoxConstraints(maxWidth: 200), TextBaseline.alphabetic)!;
+    final b300 = room.getDryBaseline(const BoxConstraints(maxWidth: 300), TextBaseline.alphabetic)!;
+    expect(b300 - b200, closeTo(10.0, 1e-6));
+  });
 }

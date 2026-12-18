@@ -10,7 +10,14 @@ import 'package:flutter/widgets.dart';
 import 'dry.dart';
 import 'edges.dart';
 import 'flex_balance.dart';
-import 'inset.dart' show freshMaxIntrinsicWidth, freshMinIntrinsicWidth;
+import 'inset.dart'
+    show
+        freshDryBaseline,
+        freshDryLayout,
+        freshMaxIntrinsicHeight,
+        freshMaxIntrinsicWidth,
+        freshMinIntrinsicHeight,
+        freshMinIntrinsicWidth;
 import 'lifted.dart';
 import 'paint_order.dart';
 
@@ -1420,7 +1427,7 @@ class RenderFlexLine extends RenderBox
       for (final item in run) {
         if (!_onBaseline(item.data)) continue;
         final text = _row
-            ? dryBaselineOf(item.child, BoxConstraints.tight(Size(item.mainSize, item.hypoCross)), _textBaseline)
+            ? freshDryBaseline(item.child, BoxConstraints.tight(Size(item.mainSize, item.hypoCross)), _textBaseline)
             : null;
         item.baseline = _synthesized(text, item.hypoCross, item.data) + _crossStart(item.fixedMargin);
       }
@@ -1895,8 +1902,8 @@ class RenderFlexLine extends RenderBox
         crossKnown ??
         math.max(_clamped(_across(item, roomCross, crossRoom), item.crossMin, item.crossMax), _crossSum(item.frame));
     return guardedSize(item.child, () {
-      final dry = item.child.getDryLayout(BoxConstraints.tightFor(width: width)).height;
-      return dry.isFinite ? dry : item.child.getMaxIntrinsicHeight(width);
+      final dry = freshDryLayout(item.child, BoxConstraints.tightFor(width: width)).height;
+      return dry.isFinite ? dry : freshMaxIntrinsicHeight(item.child, width);
     });
   }
 
@@ -1905,7 +1912,7 @@ class RenderFlexLine extends RenderBox
   /// gave it along the other one.
   double _minContentCross(_Item item) => guardedSize(
     item.child,
-    () => _row ? item.child.getMinIntrinsicHeight(item.mainSize) : freshMinIntrinsicWidth(item.child, item.mainSize),
+    () => _row ? freshMinIntrinsicHeight(item.child, item.mainSize) : freshMinIntrinsicWidth(item.child, item.mainSize),
   );
 
   /// The length along the line a depth of [cross] makes at the item's
@@ -1950,7 +1957,8 @@ class RenderFlexLine extends RenderBox
       if (crossRoom == _Room.minContent) return freshMinIntrinsicWidth(child, height);
       if (crossRoom == _Room.maxContent || roomCross == null) return freshMaxIntrinsicWidth(child, height);
       final room = math.max(roomCross - _crossSum(item.margin), 0.0);
-      final dry = child.getDryLayout(
+      final dry = freshDryLayout(
+        child,
         height.isFinite
             ? BoxConstraints(maxWidth: room, minHeight: height, maxHeight: height)
             : BoxConstraints(maxWidth: room),
@@ -2011,8 +2019,8 @@ class RenderFlexLine extends RenderBox
       // offer -- and the intrinsic is the same question of the content
       // alone.
       final dry = guardedSize(item.child, () {
-        final dry = item.child.getDryLayout(BoxConstraints.tightFor(width: item.mainSize)).height;
-        return dry.isFinite ? dry : item.child.getMaxIntrinsicHeight(item.mainSize);
+        final dry = freshDryLayout(item.child, BoxConstraints.tightFor(width: item.mainSize)).height;
+        return dry.isFinite ? dry : freshMaxIntrinsicHeight(item.child, item.mainSize);
       });
       inner = math.max(dry, frameCross);
     } else {
@@ -2478,7 +2486,7 @@ class RenderFlexLine extends RenderBox
     final line = _layOut(constraints, place: false);
     final item = _baselineItem(line.first, (i) => i.data);
     if (item == null) return null;
-    final text = dryBaselineOf(item.child, BoxConstraints.tight(_size(item.mainSize, item.crossSize)), baseline);
+    final text = freshDryBaseline(item.child, BoxConstraints.tight(_size(item.mainSize, item.crossSize)), baseline);
     final depth = _row ? item.crossSize : item.mainSize;
     return (_row ? item.offsetCross : item.offsetMain) + _synthesized(text, depth, item.data);
   }

@@ -273,14 +273,12 @@ mixin KeptUnderHatch on RenderBox {
 
   @override
   void markNeedsLayout() {
-    if (_uncachedQueried) {
-      _uncachedQueried = false;
-      if (parent != null) {
-        markParentNeedsLayout();
-        return;
-      }
-    }
+    final wasQueried = _uncachedQueried;
+    _uncachedQueried = false;
     super.markNeedsLayout();
+    if (wasQueried && parent != null) {
+      markParentNeedsLayout();
+    }
   }
 
   R _keep<R>(Object question, R Function() ask) {

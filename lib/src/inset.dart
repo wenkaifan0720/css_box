@@ -748,6 +748,7 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
       return max ? box.getMaxIntrinsicWidth(height) : box.getMinIntrinsicWidth(height);
     }
     if (box is RenderInset) {
+      box.markUncachedQuery();
       return max ? box.computeMaxIntrinsicWidth(height) : box.computeMinIntrinsicWidth(height);
     }
     if (box is RenderPadding) {
@@ -810,6 +811,7 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
       return max ? box.getMaxIntrinsicHeight(width) : box.getMinIntrinsicHeight(width);
     }
     if (box is RenderInset) {
+      box.markUncachedQuery();
       return max ? box.computeMaxIntrinsicHeight(width) : box.computeMinIntrinsicHeight(width);
     }
     if (box is RenderPadding) {
@@ -870,7 +872,10 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
     if (!inDryRoomScope(box)) {
       return guardedSize(box, () => box.getDryLayout(constraints));
     }
-    if (box is RenderInset) return box.computeDryLayout(constraints);
+    if (box is RenderInset) {
+      box.markUncachedQuery();
+      return box.computeDryLayout(constraints);
+    }
     if (box is RenderPadding) {
       final resolved = box.padding.resolve(box.textDirection);
       final c = box.child;
@@ -960,6 +965,7 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
     }
     if (box is RenderIgnoreBaseline) return null;
     if (box is RenderInset) {
+      box.markUncachedQuery();
       return last ? box.dryLastBaseline(constraints, baseline) : box.computeDryBaseline(constraints, baseline);
     }
     if (box is RenderLastBaseline) {
