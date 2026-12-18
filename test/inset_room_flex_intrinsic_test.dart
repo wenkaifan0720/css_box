@@ -727,8 +727,8 @@ void main() {
           height: 100,
           child: Tracks(
             key: const ValueKey('fixed_grid'),
-            columns: const [TrackSize.px(300)],
-            rows: const [TrackSize.px(100)],
+            columns: const [TrackSize.fixed(300)],
+            rows: const [TrackSize.fixed(100)],
             children: [
               TrackCell(
                 room: true,
