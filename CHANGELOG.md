@@ -1,3 +1,13 @@
+## 0.2.1
+
+- `TableBox`: size `fixed: true` tables against the offered finite width during
+  `computeMinIntrinsicHeight` / `computeMaxIntrinsicHeight` instead of
+  collapsing unstated columns to `0px` (fixes inflated `IntrinsicHeight` rows
+  containing `table-layout: fixed` tables).
+- `TableSlot`: hit-test children even outside the slot's laid-out bounds so
+  pinned `Sticky` header cells receive presses where they are drawn over
+  scrolled body rows.
+
 ## 0.2.0
 
 A smaller package: what no page is made of is gone, and what only an older

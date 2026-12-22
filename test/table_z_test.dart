@@ -57,6 +57,8 @@ void main() {
     expect(tester.getTopLeft(find.byKey(const ValueKey('head'))).dy, 0);
     expect(_rowsPainted(tester).last, 0);
     expect(_rowsPainted(tester).first, 1);
+    await tester.tapAt(const Offset(100, 20));
+    expect(taps, ['head']);
   });
 
   testWidgets('NEGATIVE: at the rows\' own z the row held after it paints over it and takes the press', (tester) async {
