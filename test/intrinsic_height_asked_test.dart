@@ -4,17 +4,16 @@
 // than the height it laid out at: an `IntrinsicHeight` or a row measured by
 // its items hands it the answer back as its height, and a short one is a
 // column that overflows (what the w2f sweep finds at the text scales: a
-// pricing page's label line, `linebox_forced_strut_reach_test.dart`; a
-// stated width in less room, `fixed_width_narrow_room_asked_test.dart`).
+// pricing page's label line, `linebox_forced_strut_reach_test.dart`).
 // Each box of css_box's that answers an intrinsic height, round six kinds
 // of content, at three widths and three text scales.
 // Not here: a box handed a TIGHT width it would not take, which an intrinsic
 // question cannot tell from a loose one (`ShrinkWidth` answers at the width
-// it shrinks to); and a stock `ConstrainedBox` cap round a `FractionalHeight`,
-// which the share reads as its room (the lowering puts the cap on the share).
+// it shrinks to).
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 
 const _t = TextStyle(fontSize: 14, height: 1.0);
 const _forced = StrutStyle(fontSize: 13.9224, height: 25.6 / 13.9224, leading: 0, forceStrutHeight: true);
@@ -74,22 +73,11 @@ final _children = <String, Widget Function()>{
 };
 
 final _boxes = <String, Widget Function(Widget)>{
-  'AlignBox': (c) => AlignBox(alignment: Alignment.topLeft, child: c),
-  'AlignBox h1': (c) => AlignBox(alignment: Alignment.topLeft, heightFactor: 1, child: c),
   'MinContentWidth': (c) => MinContentWidth(child: c),
-  'FixedWidth 80': (c) => FixedWidth(width: 80, child: c),
   'Compressible 100': (c) => Compressible(natural: 100, child: c),
-  'BlockEllipsis': (c) => BlockEllipsis(child: c),
-  'ClampedBlock': (c) => ClampedBlock(child: c),
   'FractionalWidth .5': (c) => FractionalWidth(factor: 0.5, child: c),
   'FractionalConstraints max 1': (c) => FractionalConstraints(maxFactor: 1, child: c),
   'FractionalConstraints max 1 compressible': (c) => FractionalConstraints(maxFactor: 1, compressible: true, child: c),
-  'FractionalHeight 1': (c) => FractionalHeight(factor: 1, child: c),
-  'FractionalHeight 1 max 24': (c) => FractionalHeight(factor: 1, max: 24, child: c),
-  'FractionalHeight 1 min 24': (c) => FractionalHeight(factor: 1, min: 24, child: c),
-  'FractionalMinHeight 1': (c) => FractionalMinHeight(factor: 1, child: c),
-  'LooseHeight': (c) => LooseHeight(child: c),
-  'FloorBox 30': (c) => FloorBox(floor: 30, margin: 0, child: c),
   'Inset 4': (c) => Inset(insets: const EdgeInsets.all(4), child: c),
   'RatioBox 2': (c) => RatioBox(aspectRatio: 2, child: c),
   'ShrinkWidth': (c) => ShrinkWidth(child: c),
@@ -97,7 +85,6 @@ final _boxes = <String, Widget Function(Widget)>{
   'ShrinkWidth spill atHeight': (c) => ShrinkWidth(spill: true, atHeight: true, child: c),
   'ShrinkWidth room .5': (c) => ShrinkWidth(roomFactor: 0.5, child: c),
   'LineBox 20': (c) => LineBox(lineHeight: 20, child: c),
-  'GapWrap': (c) => GapWrap(spacing: 4, runSpacing: 4, children: [c, const SizedBox(width: 30, height: 10)]),
   'FlexLine row': (c) => FlexLine(
     children: [
       FlexCell(child: c),

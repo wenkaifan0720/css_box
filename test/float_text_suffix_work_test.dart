@@ -9,7 +9,7 @@
 // counts it -- the code units of every one-line painter made while the
 // paragraph is laid out -- and of every painter, whatever its lines: the
 // paragraph of all the rest a line is read off ([RenderFloatText]) is one.
-import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 import 'package:css_box/rendering.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';

@@ -19,6 +19,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,7 +57,6 @@ void main() {
       style: s,
       lineHeight: 12,
     ),
-    'an indented text': (s) => IndentedText(_words, key: const Key('a'), indent: 20, style: s),
     // A header's two groups of links floated side by side: in the fallback
     // face they do not fit beside each other and the right one drops a line.
     'floats holding inline flows': (s) => FloatFlow(

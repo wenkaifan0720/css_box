@@ -34,11 +34,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-import 'content.dart';
 import 'dry.dart';
 import 'han.dart';
 import 'inline_frames.dart';
-import 'offset_span.dart';
 
 /// Which side a [FloatSlot] is pushed to, out of the stack (`float`).
 enum FloatSide { none, left, right }
@@ -598,7 +596,6 @@ class RenderFloatFlow extends RenderBox
       } else if (r is RenderPositionedBox) {
         r = r.child;
       } else if (r is RenderConstrainedBox ||
-          r is RenderFixedWidth ||
           r is RenderDecoratedBox ||
           r is RenderProxyBoxWithHitTestBehavior ||
           r is RenderIgnorePointer ||
@@ -1526,7 +1523,6 @@ class _Pass {
       // nothing about where the child goes -- NAMED, not inferred -- and a
       // stated size, which is the size the pass was told.
       if (r is RenderConstrainedBox ||
-          r is RenderFixedWidth ||
           r is RenderDecoratedBox ||
           r is RenderProxyBoxWithHitTestBehavior ||
           r is RenderRepaintBoundary ||
@@ -2297,7 +2293,7 @@ class _Pass {
 /// from the paragraph's, not from the letter across the break. So where
 /// that letter is of the other direction -- a Latin word in an `rtl` block
 /// broken after `Hello,` -- the line is set between marks of its class
-/// (U+200E, U+200F, U+061C; see `IndentedText`), and resolves as the whole
+/// (U+200E, U+200F, U+061C), and resolves as the whole
 /// paragraph does. An explicit embedding, an isolate, or a number across
 /// the break is not carried over.
 ///
@@ -2319,9 +2315,7 @@ class FloatText extends MultiChildRenderObjectWidget {
 
   /// The paragraph's runs. A [WidgetSpan] among them is an atomic inline:
   /// a box of its own on the line, as tall and as wide as the widget is,
-  /// standing on the baseline as its [PlaceholderSpan.alignment] says. An
-  /// [OffsetSpan] is painted off its place on each line it is on, as
-  /// `OffsetSpans` paints a paragraph's.
+  /// standing on the baseline as its [PlaceholderSpan.alignment] says.
   final InlineSpan text;
 
   static final _widgets = Expando<List<Widget>>();
@@ -2568,10 +2562,6 @@ class RenderFloatText extends RenderBox
   late TextSpan _words;
   late String _plain;
 
-  /// Where each [OffsetSpan] with an offset stands in the words, and its
-  /// offset: each line paints its piece of one moved ([_paintLine]).
-  List<(int, int, Offset)> _moved = const [];
-
   /// Where each [InlineFrameSpan] stands in the words, in span order
   /// (CSS 2.1 Appendix E): each line paints its fragments under its text.
   List<(int, int, InlineFrameSpan)> _frames = const [];
@@ -2611,7 +2601,6 @@ class RenderFloatText extends RenderBox
     final ends = _ends = Expando<List<int>>();
     var at = 0;
     var spaced = false;
-    final moved = <(int, int, Offset)>[];
     final frames = <(int, int, InlineFrameSpan)>[];
     TextSpan strip(TextSpan s, TextStyle inherited) {
       final style = s.style == null ? inherited : inherited.merge(s.style);
@@ -2648,7 +2637,6 @@ class RenderFloatText extends RenderBox
           if (k is TextSpan) strip(k, style) else if (k is PlaceholderSpan) held(k),
       ];
       final out = TextSpan(text: text, style: s.style, children: kids.isEmpty ? null : kids);
-      if (s is OffsetSpan && s.offset != Offset.zero && at > from) moved.add((from, at, s.offset));
       if (frameSlot >= 0) frames[frameSlot] = (from, at, s as InlineFrameSpan);
       if (kids.isNotEmpty) {
         var end = text?.length ?? 0;
@@ -2659,7 +2647,6 @@ class RenderFloatText extends RenderBox
 
     final root = _text;
     _words = root is TextSpan ? strip(root, _style) : const TextSpan(text: '');
-    _moved = moved;
     _frames = frames.where((f) => f.$2 > f.$1).toList();
     _plain = _words.toPlainText(includeSemanticsLabels: false);
     _bidi = _plain.codeUnits.any(_bidiUnit);
@@ -2887,8 +2874,7 @@ class RenderFloatText extends RenderBox
   }
 
   /// The class UAX #9 gives the LETTER [c]: `L`, `R` or `AL` (an Arabic,
-  /// Syriac or Thaana one); null for anything that is not a letter (as
-  /// `IndentedText` reads it).
+  /// Syriac or Thaana one); null for anything that is not a letter.
   static String? _strong(int c) {
     if (!_letter.hasMatch(String.fromCharCode(c))) return null;
     if ((c >= 0x0600 && c <= 0x07BF) ||
@@ -3848,34 +3834,6 @@ class RenderFloatText extends RenderBox
   @override
   bool hitTestSelf(Offset position) => true;
 
-  /// [l], set by [tp], painted at [at]: as it is, and each piece of an
-  /// [OffsetSpan] on it painted off its place, as `OffsetSpans` paints a
-  /// paragraph's (CSS 2.1 9.4.3) -- a line here is a paragraph of its own.
-  void _paintLine(Canvas canvas, _Line l, TextPainter tp, Offset at) {
-    final pieces = <(Offset, List<Rect>)>[];
-    final lead = _leads[tp] ?? 0;
-    for (final (from, to, by) in _moved) {
-      final a = math.max(from, l.start), b = math.min(to, l.end);
-      if (a >= b) continue;
-      final boxes = tp.getBoxesForSelection(
-        TextSelection(baseOffset: a - l.start + lead, extentOffset: b - l.start + lead),
-        boxHeightStyle: ui.BoxHeightStyle.max,
-      );
-      if (boxes.isNotEmpty) pieces.add((by, [for (final x in boxes) x.toRect()]));
-    }
-    if (pieces.isEmpty) {
-      tp.paint(canvas, at);
-      return;
-    }
-    paintMoved(
-      canvas,
-      at,
-      (at & tp.size).inflate(tp.size.longestSide + 1e4),
-      pieces,
-      (by) => tp.paint(canvas, at + by),
-    );
-  }
-
   @override
   void paint(PaintingContext context, Offset offset) {
     final laid = _laid;
@@ -3885,7 +3843,7 @@ class RenderFloatText extends RenderBox
       for (final l in laid.lines) {
         if (l.end <= l.start) continue;
         final (tp, at) = _linePainter(l);
-        _paintLine(context.canvas, l, tp, offset + at);
+        tp.paint(context.canvas, offset + at);
         tp.dispose();
       }
     } else {
@@ -3971,8 +3929,8 @@ class RenderFloatText extends RenderBox
           canvas.restore();
           painter.dispose();
         }
-        final (l, tp, at) = painted[li];
-        _paintLine(canvas, l, tp, offset + at);
+        final (_, tp, at) = painted[li];
+        tp.paint(canvas, offset + at);
         tp.dispose();
       }
     }

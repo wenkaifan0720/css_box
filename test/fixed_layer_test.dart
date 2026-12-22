@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 import 'package:css_box/rendering.dart' show RenderFixedLayer;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';

@@ -236,42 +236,7 @@ void main() {
   // it Flutter caches nothing it measures, and a walk that feared every
   // inline-block it could not prove stood on a line, and every child a
   // stack places, relaid a marketplace's settings page thirty times as
-  // slowly in a debug build of 3.47. These two hold no such box.
-  testWidgets('NEGATIVE: a button inline on the baseline, its icon on its edge, keeps the hatch shut', (t) async {
-    final log = <bool>[];
-    await t.pumpWidget(
-      _shrunk(
-        log,
-        Text.rich(
-          TextSpan(
-            children: [
-              const TextSpan(text: 'Ag'),
-              WidgetSpan(
-                alignment: PlaceholderAlignment.baseline,
-                baseline: TextBaseline.alphabetic,
-                child: Semantics(
-                  label: 'go',
-                  child: const DecoratedBox(
-                    decoration: BoxDecoration(color: Color(0xFF3060A0)),
-                    child: Stack(
-                      children: [
-                        IgnoreBaseline(child: SizedBox(width: 10, height: 10)),
-                        EdgeBaseline(child: SizedBox(width: 24, height: 24)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    expect(t.takeException(), isNull);
-    expect(log, isNotEmpty);
-    expect(log, everyElement(isFalse));
-  });
-
+  // slowly in a debug build of 3.47. This one holds no such box.
   testWidgets('NEGATIVE: a stack measured asks the child it places nothing, and keeps the hatch shut', (t) async {
     final log = <bool>[];
     await t.pumpWidget(
@@ -299,11 +264,6 @@ void main() {
       await t.pumpWidget(_page(Align(alignment: Alignment.topLeft, child: box)));
       expect(t.takeException(), isNull, reason: '${box.runtimeType}');
     }
-  });
-
-  testWidgets('asked its height by a stock IntrinsicHeight, a FixedWidth over such a paragraph answers', (t) async {
-    await t.pumpWidget(_page(IntrinsicHeight(child: FixedWidth(width: 100, child: _paragraph()))));
-    expect(t.takeException(), isNull);
   });
 
   testWidgets('a flex line measures an item that is a row on its baseline over a Semantics', (t) async {

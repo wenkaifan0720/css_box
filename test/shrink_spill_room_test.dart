@@ -24,8 +24,7 @@
 // word out whole however narrow the width it is asked at (`linebox.dart`,
 // `_width`, `_room`), and a row of pixels let out of a padded border by an
 // `OverflowBox` (`RenderFlex` lays a child that does not flex out with no
-// bound along the row); that word set pretty (`RenderBalance` is a proxy)
-// or aligned (`AlignBox`); and a line that never wraps with a widget hung
+// bound along the row); a line that never wraps with a widget hung
 // above its baseline (`RenderParagraph` lays its widgets out dry under the
 // width it is asked at, its text at no bound: `_adjustMaxWidth`); and a
 // row that flexes a box of a stated height (`RenderFlex` asks and lays a
@@ -219,17 +218,6 @@ void main() {
         ),
       ),
     );
-    // The word set pretty, and aligned in a box it may be taller than
-    // (`RenderBalance` is a proxy; `AlignBox` asks its child at the width
-    // it is asked at).
-    const pretty = Pretty(child: lined);
-    const aligned = AlignBox(
-      alignment: Alignment.centerLeft,
-      widthFactor: 1,
-      heightFactor: 1,
-      overflowHeight: true,
-      child: lined,
-    );
     // A line that never wraps, with a dot hung above its baseline: the
     // paragraph lays the dot out dry under the width it is asked at, and
     // its text at no bound.
@@ -267,7 +255,7 @@ void main() {
         ],
       ),
     );
-    for (final c in const [lined, pill, pretty, aligned, dotted, slot]) {
+    for (final c in const [lined, pill, dotted, slot]) {
       for (final at in const [30.0, 60.0, 112.0, 400.0, double.infinity]) {
         expect(await _answersSame(t, c, at), isTrue, reason: '$c at $at');
       }

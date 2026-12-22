@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 import 'package:css_box/rendering.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -114,5 +115,18 @@ void main() {
     expect(px(143, 25), _blue);
     expect(px(143, 24), _white);
     expect(px(143, 37), _white);
+  });
+
+  test('a span whose frame alone differs is painted again, not laid out again', () {
+    InlineFrameSpan span({Decoration decoration = _sides, double ascent = 8, String text = 'B'}) =>
+        InlineFrameSpan(decoration: decoration, ascent: ascent, descent: 2, text: text);
+    const plain = BoxDecoration(color: _green);
+    expect(span(), span());
+    expect(span().hashCode, span().hashCode);
+    expect(span().compareTo(span()), RenderComparison.identical);
+    expect(span(decoration: plain), isNot(span()));
+    expect(span(decoration: plain).compareTo(span()), RenderComparison.paint);
+    expect(span(ascent: 9).compareTo(span()), RenderComparison.paint);
+    expect(span(text: 'C').compareTo(span()), RenderComparison.layout);
   });
 }

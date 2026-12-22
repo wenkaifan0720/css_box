@@ -1,7 +1,5 @@
 import 'package:flutter/painting.dart';
 
-import 'percent_corner.dart';
-
 /// A [Border] on rounded corners whose sides are not all one colour, and
 /// one of sides in one colour whose widths differ (below).
 ///
@@ -34,17 +32,8 @@ import 'percent_corner.dart';
 /// scales each curve by itself, and a pill 9px on top and 6px below is
 /// then even inside where Chrome's inner curves differ by the 3px
 /// (fixtures/border-thin-double b9).
-///
-/// CORNERS THAT ARE SHARES OF THE BOX are [corners], read at the size the
-/// box is painted at in place of the decoration's `borderRadius`: a red top
-/// and a white bottom round `50%` of a box the layout sizes meet where
-/// the diagonals cut the ellipse (fixtures/border-uneven-shape p3).
 class MiteredBorder extends Border {
-  const MiteredBorder({super.top, super.right, super.bottom, super.left, this.corners});
-
-  /// The border box's corners as shares of its size, in place of the
-  /// decoration's `borderRadius`.
-  final PercentCornerBorder? corners;
+  const MiteredBorder({super.top, super.right, super.bottom, super.left});
 
   @override
   void paint(
@@ -60,7 +49,6 @@ class MiteredBorder extends Border {
         if (s.style != BorderStyle.none) s.color,
     };
     if (colours.length == 1 &&
-        corners == null &&
         !isUniform &&
         shape == BoxShape.rectangle &&
         !sides.any((s) => s.style == BorderStyle.solid && s.width == 0)) {
@@ -86,11 +74,10 @@ class MiteredBorder extends Border {
       );
       return;
     }
-    if (corners == null &&
-        (borderRadius == null ||
-            borderRadius == BorderRadius.zero ||
-            shape != BoxShape.rectangle ||
-            colours.length < 2)) {
+    if (borderRadius == null ||
+        borderRadius == BorderRadius.zero ||
+        shape != BoxShape.rectangle ||
+        colours.length < 2) {
       super.paint(canvas, rect, textDirection: textDirection, shape: shape, borderRadius: borderRadius);
       return;
     }
@@ -98,7 +85,7 @@ class MiteredBorder extends Border {
     final (t, r, b, l) = (w(top), w(right), w(bottom), w(left));
     // Radii that overlap are scaled down together first, as CSS scales
     // them, and the inner curve is the outer one less the border beside it.
-    final outer = corners?.outer(rect) ?? borderRadius!.toRRect(rect).scaleRadii();
+    final outer = borderRadius.toRRect(rect).scaleRadii();
     Radius less(Radius v, double x, double y) =>
         Radius.elliptical((v.x - x).clamp(0, double.infinity), (v.y - y).clamp(0, double.infinity));
     final inner = RRect.fromLTRBAndCorners(
@@ -153,10 +140,4 @@ class MiteredBorder extends Border {
       canvas.restore();
     }
   }
-
-  @override
-  bool operator ==(Object other) => other is MiteredBorder && super == other && other.corners == corners;
-
-  @override
-  int get hashCode => Object.hash(super.hashCode, corners);
 }

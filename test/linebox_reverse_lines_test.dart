@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:css_box/css_box.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,5 +45,42 @@ void main() {
     await tester.pumpWidget(paragraph(true));
     expect(tester.getSize(find.byKey(key)), const Size(20, 30));
     expect(await tails(), (true, false));
+  });
+
+  testWidgets('a press lands on the line drawn under it', (tester) async {
+    final taps = <String>[];
+    final first = TapGestureRecognizer()..onTap = () => taps.add('first');
+    final second = TapGestureRecognizer()..onTap = () => taps.add('second');
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    Widget lines(bool reverse) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: LineBox(
+          lineHeight: 10,
+          reverseLines: reverse,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: 'AAA\n', recognizer: first),
+                TextSpan(text: 'AAA', recognizer: second),
+              ],
+            ),
+            style: const TextStyle(fontFamily: 'Ahem', fontSize: 10, height: 1),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(lines(false));
+    await tester.tapAt(const Offset(5, 5));
+    await tester.tapAt(const Offset(5, 15));
+    expect(taps, ['first', 'second']);
+    taps.clear();
+    await tester.pumpWidget(lines(true));
+    await tester.tapAt(const Offset(5, 5));
+    await tester.tapAt(const Offset(5, 15));
+    expect(taps, ['second', 'first']);
   });
 }

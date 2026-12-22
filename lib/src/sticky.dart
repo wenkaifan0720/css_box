@@ -16,7 +16,7 @@ import 'scroll.dart';
 /// from the leading edge, an end inset up from the trailing one -- and never
 /// out of its containing block, which caps the shift without reversing it.
 ///
-/// The scrollport is the nearest [StickyPort] or [RenderAbstractViewport]
+/// The scrollport is the nearest [RenderStickyPort] or [RenderAbstractViewport]
 /// above the box, or the root where there is neither -- a [ScrollBox] as a
 /// whole, not the view of each axis it scrolls in, which would hold a box
 /// to a view that never moves down -- and the box's place in it is read
@@ -70,7 +70,7 @@ class Sticky extends SingleChildRenderObjectWidget {
 
   @override
   RenderSticky createRenderObject(BuildContext context) => RenderSticky(
-    scrolls: scrollsRound(context),
+    scrolls: _scrollsRound(context),
     top: top,
     right: right,
     bottom: bottom,
@@ -84,7 +84,7 @@ class Sticky extends SingleChildRenderObjectWidget {
 
   @override
   void updateRenderObject(BuildContext context, RenderSticky renderObject) => renderObject
-    ..scrolls = scrollsRound(context)
+    ..scrolls = _scrollsRound(context)
     ..top = top
     ..right = right
     ..bottom = bottom
@@ -97,27 +97,13 @@ class Sticky extends SingleChildRenderObjectWidget {
 }
 
 /// The scrolls of each [Scrollable] [context] is in, nearest first.
-List<ViewportOffset> scrollsRound(BuildContext context) => [
+List<ViewportOffset> _scrollsRound(BuildContext context) => [
   for (var s = Scrollable.maybeOf(context); s != null; s = Scrollable.maybeOf(s.context)) s.position,
 ];
 
-/// The box whose edges a box [held] inside it is held to: the nearest
-/// [RenderStickyPort] or [RenderAbstractViewport] round it -- a [ScrollBox]
-/// as a whole, not the view of each axis it scrolls in -- or the root where
-/// there is neither ([Sticky]).
-RenderBox? stickyPortOf(RenderObject held) {
-  RenderBox? port;
-  for (var p = held.parent; p != null; p = p.parent) {
-    if (p is RenderBox) port = p;
-    if (p is RenderScrollPort) continue;
-    if (p is RenderAbstractViewport || p is RenderStickyPort) break;
-  }
-  return port;
-}
-
 /// A box painted again as any of its [scrolls] moves: one drawn where it is
 /// held as they scroll ([Sticky]).
-mixin HearsScrolls on RenderObject {
+mixin _HearsScrolls on RenderObject {
   List<ViewportOffset> _heard = const [];
 
   /// The scrolls round the box: as any of them moves, the box is painted
@@ -181,17 +167,7 @@ class StickyBlock extends SingleChildRenderObjectWidget {
   void updateRenderObject(BuildContext context, RenderStickyBlock renderObject) => renderObject.inset = inset;
 }
 
-/// A scroll container's padding box, for the [Sticky] boxes inside it: the
-/// scrollport they are held to the edges of (css-position-3 3.4), where the
-/// box only clips what it would scroll and is no [RenderAbstractViewport].
-/// At scroll 0 its edges are where it is.
-class StickyPort extends SingleChildRenderObjectWidget {
-  const StickyPort({super.key, super.child});
-
-  @override
-  RenderStickyPort createRenderObject(BuildContext context) => RenderStickyPort();
-}
-
+/// The scrollport of the [Sticky] boxes inside it, whole: a [ScrollBox].
 class RenderStickyPort extends RenderProxyBox with ChildDryBaseline, KeptUnderHatch {}
 
 class RenderStickyBlock extends RenderProxyBox with ChildDryBaseline, KeptUnderHatch implements HoldsSticky {
@@ -207,7 +183,7 @@ class RenderStickyBlock extends RenderProxyBox with ChildDryBaseline, KeptUnderH
   }
 }
 
-class RenderSticky extends RenderProxyBox with ChildDryBaseline, KeptUnderHatch, HearsScrolls {
+class RenderSticky extends RenderProxyBox with ChildDryBaseline, KeptUnderHatch, _HearsScrolls {
   RenderSticky({
     double? top,
     double? right,

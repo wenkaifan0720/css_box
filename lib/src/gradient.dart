@@ -2,8 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-import 'percent_corner.dart' show PercentCornerBorder;
-
 /// Turns a [LinearGradient] that runs left to right into one that runs at
 /// a CSS angle through the middle of the box.
 ///
@@ -369,7 +367,6 @@ class GradientBand extends Decoration {
     this.dy = 0,
     this.inset,
     this.borderRadius,
-    this.corners,
     this.repeatX = false,
     this.repeatY = false,
     this.spaceX = false,
@@ -405,14 +402,6 @@ class GradientBand extends Decoration {
 
   /// The box's own corners, which its background is cut to.
   final BorderRadius? borderRadius;
-
-  /// The box's own corners as SHARES OF IT, where the page states them as
-  /// percentages (css-backgrounds-3 5.1): in place of [borderRadius], read
-  /// at the size the box is painted at, and cut inside [inset] the same
-  /// way where [clipInset] says so, each radius less the border beside it
-  /// (5.2): a `50% 100%` dome whose fill and radial wash are cut to the
-  /// padding box inside a clear 4px border, which shows what is under it.
-  final PercentCornerBorder? corners;
 
   /// Whether the tile is repeated across the whole box on that axis
   /// (`background-repeat`, css-backgrounds-3 3.4). A background is painted
@@ -494,13 +483,11 @@ class GradientBand extends Decoration {
   BoxPainter createBoxPainter([VoidCallback? onChanged]) => _BandPainter(this);
 
   @override
-  bool get isComplex => borderRadius != null || corners != null || clipInset;
+  bool get isComplex => borderRadius != null || clipInset;
 
   @override
-  Path getClipPath(Rect rect, TextDirection textDirection) => Path()
-    ..addRRect(
-      corners?.outer(rect) ?? borderRadius?.resolve(textDirection).toRRect(rect) ?? RRect.fromRectXY(rect, 0, 0),
-    );
+  Path getClipPath(Rect rect, TextDirection textDirection) =>
+      Path()..addRRect(borderRadius?.resolve(textDirection).toRRect(rect) ?? RRect.fromRectXY(rect, 0, 0));
 
   @override
   bool operator ==(Object other) =>
@@ -516,7 +503,6 @@ class GradientBand extends Decoration {
       other.dy == dy &&
       other.inset == inset &&
       other.borderRadius == borderRadius &&
-      other.corners == corners &&
       other.repeatX == repeatX &&
       other.repeatY == repeatY &&
       other.spaceX == spaceX &&
@@ -536,7 +522,6 @@ class GradientBand extends Decoration {
     dy,
     inset,
     borderRadius,
-    corners,
     repeatX,
     repeatY,
     spaceX,
@@ -560,7 +545,7 @@ class _BandPainter extends BoxPainter {
     final direction = configuration.textDirection;
     final radius = band.borderRadius;
     final tiled = band.repeatX || band.repeatY || band.spaceX || band.spaceY;
-    if (radius == null && band.corners == null && !tiled && !band.clipInset) {
+    if (radius == null && !tiled && !band.clipInset) {
       // Laid out over the tile, painted only where the box is.
       final shown = rect.intersect(box);
       if (shown.isEmpty) return;
@@ -570,7 +555,7 @@ class _BandPainter extends BoxPainter {
     // The band is cut to the box's corners like any other background --
     // or to the corners inside the border, where the page clips it there.
     canvas.save();
-    var clip = band.corners?.outer(box) ?? (radius ?? BorderRadius.zero).resolve(direction).toRRect(box);
+    var clip = (radius ?? BorderRadius.zero).resolve(direction).toRRect(box);
     if (band.clipInset && band.inset != null) clip = GradientBand.innerOf(clip, band.inset!);
     canvas.clipRRect(clip);
     // Each tile is the gradient laid out again in a rect of its own: a

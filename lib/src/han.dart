@@ -22,6 +22,7 @@ import 'package:flutter/painting.dart';
 ///
 /// The span [Text.rich] takes in the place of [text]; a text with no such
 /// pair is one plain span.
+@internal
 TextSpan han(String text, {TextStyle? style}) {
   final n = text.length;
   final cut = List<bool>.filled(n, false);

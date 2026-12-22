@@ -19,6 +19,7 @@
 // Times are a debug build's (flutter test runs with assertions on): read
 // the ratios, not the times as frame times.
 import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

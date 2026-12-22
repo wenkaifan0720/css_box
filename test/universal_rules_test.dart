@@ -146,8 +146,8 @@ void main() {
     );
   });
 
-  testWidgets('Nearest counterexamples: negative Inset and single-axis FixedWidth are NOT universal', (tester) async {
-    // 1. Negative Inset shrinks reported box below child size, which Flutter Padding forbids.
+  testWidgets('Nearest counterexample: a negative Inset is NOT universal', (tester) async {
+    // A negative Inset shrinks reported box below child size, which Flutter Padding forbids.
     final negKey = GlobalKey();
     await tester.pumpWidget(
       Directionality(
@@ -167,27 +167,5 @@ void main() {
     );
     final negBox = negKey.currentContext!.findRenderObject()! as RenderBox;
     expect(negBox.size.height, 8.0); // 24 - 16 = 8, impossible with Padding.
-
-    // 2. Single-axis FixedWidth overrides height-for-width intrinsics vs SizedBox(width: 100).
-    final fwKey = GlobalKey();
-    final sbKey = GlobalKey();
-    await tester.pumpWidget(
-      Directionality(
-        textDirection: TextDirection.ltr,
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: Column(
-            children: [
-              FixedWidth(key: fwKey, width: 80, child: sampleCssChild(GlobalKey())),
-              SizedBox(key: sbKey, width: 80, child: sampleCssChild(GlobalKey())),
-            ],
-          ),
-        ),
-      ),
-    );
-    final fwBox = fwKey.currentContext!.findRenderObject()! as RenderBox;
-    final sbBox = sbKey.currentContext!.findRenderObject()! as RenderBox;
-    // Asked at width=300, FixedWidth still answers height for width=80 (multi-line), whereas SizedBox answers for 300.
-    expect(fwBox.getMinIntrinsicHeight(300), greaterThan(sbBox.getMinIntrinsicHeight(300)));
   });
 }

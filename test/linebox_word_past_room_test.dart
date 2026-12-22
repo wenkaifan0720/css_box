@@ -68,6 +68,13 @@ void main() {
     expect(box.size.height, closeTo(2 * _line, 0.01));
   });
 
+  testWidgets('a forced break after a long word ends its line', (tester) async {
+    // `a b` on one line but for the newline between them.
+    await tester.pumpWidget(_box(20, 'incomprehensible a\nb', align: TextAlign.left));
+    final box = tester.renderObject<RenderBox>(find.byKey(const ValueKey('box')));
+    expect(box.size.height, closeTo(3 * _line, 0.01));
+  });
+
   testWidgets('NEGATIVE: every word fits', (tester) async {
     await tester.pumpWidget(_box(400, _words));
     final box = tester.renderObject<RenderBox>(find.byKey(const ValueKey('box')));

@@ -27,7 +27,7 @@ import 'dry.dart';
 /// intrinsic and the baseline are the child's, unchanged: what the box
 /// overflows by is nobody else's business.
 class Spill extends SingleChildRenderObjectWidget {
-  const Spill({super.key, this.axis, this.fill = false, this.floor = false, this.room = false, super.child});
+  const Spill({super.key, this.axis, this.fill = false, this.floor = false, super.child});
 
   /// The axis the content may exceed the box on, or null for both.
   final Axis? axis;
@@ -50,26 +50,9 @@ class Spill extends SingleChildRenderObjectWidget {
   /// `justify-content: center` had nothing to centre in.
   final bool floor;
 
-  /// Whether the height this box is offered is a CONTAINING BLOCK'S, for
-  /// the boxes in the flow inside that take a share of it
-  /// ([FractionalHeight.ofRoom]).
-  ///
-  /// A percentage height is of the containing block's content height
-  /// where that is definite (CSS 2.1 10.5), whatever else is in the flow:
-  /// `height: calc(50% + 10px)` over a 10px box in a 160px grid row is 90,
-  /// and the box after it starts at 90. But the flow is a `Column`, and
-  /// `RenderFlex` hands every child an unbounded height whatever it was
-  /// handed itself -- so the share under it had nothing to be a share of,
-  /// and came out as tall as its content (`fixtures/calc-share-height`
-  /// n9). The block's flow is written inside this box, which is offered
-  /// exactly the block's content height, and the share reads it off here.
-  /// A box inside whose share is of it is laid out again when it changes,
-  /// since the column's constraints do not.
-  final bool room;
-
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      RenderSpill(axis, fill, floor, Directionality.maybeOf(context) ?? TextDirection.ltr, room);
+      RenderSpill(axis, fill, floor, Directionality.maybeOf(context) ?? TextDirection.ltr);
 
   @override
   void updateRenderObject(BuildContext context, RenderSpill renderObject) {
@@ -77,64 +60,18 @@ class Spill extends SingleChildRenderObjectWidget {
       ..axis = axis
       ..fill = fill
       ..floor = floor
-      ..room = room
       ..direction = Directionality.maybeOf(context) ?? TextDirection.ltr;
   }
 }
 
 /// The render object behind [Spill].
 class RenderSpill extends RenderProxyBox with ChildDryBaseline, DryLastBaseline, KeptUnderHatch {
-  RenderSpill(this._axis, this._fill, [this._floor = false, this._direction = TextDirection.ltr, this._room = false]);
+  RenderSpill(this._axis, this._fill, [this._floor = false, this._direction = TextDirection.ltr]);
 
   Axis? _axis;
   bool _fill;
   bool _floor;
   TextDirection _direction;
-
-  /// See [Spill.room].
-  bool get room => _room;
-  bool _room;
-  set room(bool v) {
-    if (v == _room) return;
-    _room = v;
-    markNeedsLayout();
-  }
-
-  /// The height this [room] was last offered.
-  double? _offered;
-
-  /// The boxes inside whose shares are of this [room]'s height.
-  final Set<RenderBox> _dependants = {};
-
-  /// The height the boxes inside take their shares of, where this is a
-  /// [room] -- null where it is not, or was offered none -- and [dependant]
-  /// is laid out again when it changes.
-  double? roomFor(RenderBox dependant) {
-    if (!_room) return null;
-    _dependants.add(dependant);
-    final h = _offered;
-    return h != null && h.isFinite ? h : null;
-  }
-
-  /// Stops laying [dependant] out again for a room it no longer reads.
-  void forget(RenderBox dependant) => _dependants.remove(dependant);
-
-  /// Takes the height this box is offered, for the boxes inside whose
-  /// shares are of it, and has them laid out again where it changed --
-  /// from the callback that lets a box mark its own subtree mid-layout.
-  void _offer(double height, {required bool laying}) {
-    if (!_room) return;
-    touchesRoom();
-    final was = _offered;
-    _offered = height;
-    if (laying && was != height && _dependants.isNotEmpty) {
-      invokeLayoutCallback((_) {
-        for (final d in _dependants) {
-          d.markNeedsLayout();
-        }
-      });
-    }
-  }
 
   set direction(TextDirection v) {
     if (v == _direction) return;
@@ -226,9 +163,6 @@ class RenderSpill extends RenderProxyBox with ChildDryBaseline, DryLastBaseline,
   @override
   Size computeDryLayout(BoxConstraints constraints) {
     final c = child;
-    // A dry pass is the same pass for the boxes inside: they read the
-    // height they are a share of from here ([room]).
-    _offer(constraints.maxHeight, laying: false);
     return c == null
         ? constraints.smallest
         : constraints.constrain(guardedSize(c, () => c.getDryLayout(_inner(constraints))));
@@ -241,7 +175,6 @@ class RenderSpill extends RenderProxyBox with ChildDryBaseline, DryLastBaseline,
       size = constraints.smallest;
       return;
     }
-    _offer(constraints.maxHeight, laying: true);
     c.layout(_inner(constraints), parentUsesSize: true);
     // The box is what the room said and the child is what its content
     // said. `constrain` is both at once: a tight room gives the room back,

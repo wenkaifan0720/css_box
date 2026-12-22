@@ -15,7 +15,7 @@
 // paragraph's lines are the lines set from all the rest.
 import 'dart:io';
 
-import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 import 'package:css_box/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';

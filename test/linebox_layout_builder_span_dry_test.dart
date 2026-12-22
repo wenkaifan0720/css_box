@@ -26,6 +26,7 @@
 // `RenderBox` over a stack that answers none (flutter#189711), and the
 // hatch opens for that, at the head as well.
 import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 import 'package:css_box/src/dry.dart' show ChildDryBaseline;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';

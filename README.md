@@ -25,7 +25,7 @@ widgets yourself, or a generator writes them for you.
 
 ```yaml
 dependencies:
-  css_box: ^0.1.0
+  css_box: ^0.2.0
 ```
 
 ```dart
@@ -37,13 +37,15 @@ through 3.47.6 on the VM, and in Chrome for the painting that differs on the
 web. `tool/test_range.sh` runs the suite and the analyzer on both ends of that
 range.
 
-### Three libraries
+### Five libraries
 
 | Library | What it holds |
 | --- | --- |
-| `package:css_box/css_box.dart` | The widgets, decorations, clippers, enums and value classes. A page needs only this one. |
+| `package:css_box/css_box.dart` | The widgets, decorations, clippers, enums and value classes of a responsive page. A page needs only this one. |
+| `package:css_box/legacy.dart` | The widgets of older documents, and of a page held to a browser's pixels: floats, columns, a document's extent, pixel snapping. See [Legacy](#legacy). |
 | `package:css_box/rendering.dart` | The render objects behind the widgets (`Render*`, `*ParentData`), and the dry-question protocols (`AsksGuarded`, `ChildDryBaseline`, `DryLastBaseline`, `OneBaseline`, `dryBaselineOf`, `dryLastBaselineOf`). Use it for code that composes at the render layer. |
 | `package:css_box/bands.dart` | Width bands (`context.band`, `context.widthFrom`, `context.widthBelow`, `context.wrap`) for a page that changes at window widths, as a stylesheet's media queries do. |
+| `package:css_box/runtime.dart` | Helpers a generated page runs on: hover, focus and keyframes, form controls, routes and the dark scheme. |
 
 ### How the boxes measure
 
@@ -65,27 +67,21 @@ shows the widget in a short snippet. The snippets are the functions in
 `example/lib/snippets.dart`, which the example's
 tests compile and pump. The example app shows all of them in a gallery.
 
-- [Lines and words](#lines-and-words): `LineBox`, `Balance`, `Pretty`,
-  `IndentedText`, `BlockEllipsis`, `LineClamp`, `ClampedBlock`
-- [Inline formatting](#inline-formatting): `InlineFlow`, `InlineFrame`,
-  `InlineFrames`, `GlyphBackgrounds`
-- [Baselines](#baselines): `LastBaseline`, `EdgeBaseline`, `MiddleBaseline`,
-  `TopBaseline`, `AlignBox`
-- [Sizing](#sizing): `ShrinkWidth`, `MinContentWidth`, `FixedWidth`,
-  `KeywordClamp`, `Compressible`, `FractionalWidth`, `FractionalConstraints`,
-  `FractionalHeight`, `FractionalMinHeight`, `LooseHeight`, `RatioBox`,
-  `FloorBox`, `Inset`, `Spill`
-- [Flex, grid, floats and tables](#flex-grid-floats-and-tables): `FlexLine`,
-  `FlexCell`, `Tracks`, `TrackCell`, `FloatFlow`, `FloatSlot`, `FloatText`,
-  `TableBox`, `TableSlot`, `TableBand`, `TableShift`, `TableCaptions`,
-  `Layers`, `MultiColumn`
+- [Lines and words](#lines-and-words): `LineBox`
+- [Inline formatting](#inline-formatting): `InlineFlow`, `GlyphBackgrounds`
+- [Baselines](#baselines): `LastBaseline`, `MiddleBaseline`, `TopBaseline`
+- [Sizing](#sizing): `ShrinkWidth`, `MinContentWidth`, `Compressible`,
+  `FractionalWidth`, `FractionalConstraints`, `RatioBox`, `Inset`, `Spill`
+- [Flex, grid and tables](#flex-grid-and-tables): `FlexLine`, `FlexCell`,
+  `Tracks`, `TrackCell`, `TableBox`, `TableSlot`, `TableBand`, `TableShift`,
+  `TableCaptions`
 - [Positioning, scrolling and clipping](#positioning-scrolling-and-clipping):
-  `Sticky`, `StickyBlock`, `StickyPort`, `SpotScope`, `SpotMark`, `SpotShift`,
-  `SpotText`, `SpotArea`, `ClipBox`, `ScrollBox`, `DocumentExtent`,
-  `FixedLayer`
-- [Painting](#painting): `Blend`, `TileMask`, `MaskLayers`, `PictureTile`,
-  and the decorations and clippers
-- [Interaction](#interaction): `PressWhereDrawn`
+  `Sticky`, `StickyBlock`, `ClipBox`, `ScrollBox`
+- [Painting](#painting): `Blend`, `PictureTile`, and the decorations and
+  clippers
+- [The rest](#the-rest): `FaceMetrics`, `AutoEdges`, `NaturalSize`, `Lifted`,
+  `FixedLayer`, `CanvasFiltered`, `ClippedBackdropBlur`, `edgeSpan`
+- [Legacy](#legacy): `legacy.dart`
 - [Width bands](#width-bands): `bands.dart`
 
 ## Lines and words
@@ -111,109 +107,6 @@ Widget lineBox() =>
     const SizedBox(width: 48, child: LineBox(child: Text('Unbreakable word')));
 ```
 
-### Balance
-
-**CSS:** css-text-4 `text-wrap-style: balance`. The lines are broken so that
-none is much longer than another, and the line count stays the same.
-
-**Flutter:** a paragraph is broken greedily, and the set of breaks that a
-browser chooses is usually not a greedy one at any width. So no width you give
-a `Text` reproduces it.
-
-**Widget:** `Balance` searches the paragraph's break points, not widths, for
-the set whose lines leave the least room over, summed as squares. The line
-count never changes, so the block is exactly as tall as the greedy one.
-
-```dart
-Widget balance() =>
-    const Balance(child: Text('The web framework for content-driven websites'));
-```
-
-### Pretty
-
-**CSS:** css-text-4 `text-wrap-style: pretty`. The last line does not hold one
-short word alone.
-
-**Flutter:** a paragraph has no way to look back at its last lines.
-
-**Widget:** `Pretty` re-breaks the last four lines as Blink does. This happens
-when the last line holds one word narrower than a third of the room.
-
-```dart
-Widget pretty() => const Pretty(
-  child: Text(
-    'A paragraph set so that its last line never holds one short word alone.',
-  ),
-);
-```
-
-### IndentedText
-
-**CSS:** css-text-3 §8.1 `text-indent`. The first line starts the indent in
-from the start edge. A negative indent hangs the first line out of the edge.
-A percentage is a share of the block's own width.
-
-**Flutter:** a paragraph has one width for every line.
-
-**Widget:** `IndentedText` sets the first line in its own room and the rest
-under it, each broken where a browser breaks it. `share` is the percentage.
-
-```dart
-Widget indentedText() => Padding(
-  padding: const EdgeInsets.only(left: 30),
-  child: IndentedText(
-    '※1 A note that hangs its mark in the padding and wraps under its words.',
-    indent: -30,
-  ),
-);
-```
-
-### BlockEllipsis, LineClamp, ClampedBlock
-
-**CSS:** css-overflow-4 `line-clamp` and `block-ellipsis`
-(`-webkit-line-clamp`). The block is cut after its Nth line box. The ellipsis
-goes where that line ends, wherever in the block's paragraphs the line falls.
-
-**Flutter:** `maxLines` with `TextOverflow.ellipsis` lays the last line out as
-if everything after it were on it, and cuts that off. So a summary ends
-`link between GLP-1 w…` where Chrome ends it `link between GLP-1…`. And
-`maxLines` counts the lines of one paragraph, not of a block.
-
-**Widget:** `BlockEllipsis` cuts a paragraph where its `maxLines`th line ends
-and puts the ellipsis there. `LineClamp` counts the line boxes through every
-paragraph under it. Each `ClampedBlock` ends at the cut it holds.
-
-```dart
-Widget blockEllipsis() => const BlockEllipsis(
-  child: Text(
-    'A summary cut after its second line, with the ellipsis where that line ends.',
-    maxLines: 2,
-  ),
-);
-```
-
-```dart
-Widget lineClamp() => const LineClamp(
-  lines: 3,
-  child: Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ClampedBlock(
-        child: BlockEllipsis(child: Text('What is general fiction?')),
-      ),
-      ClampedBlock(
-        child: BlockEllipsis(
-          child: Text(
-            'Stories of people and places that never were, told as if they had been.',
-          ),
-        ),
-      ),
-    ],
-  ),
-);
-```
-
 ## Inline formatting
 
 ### InlineFlow
@@ -231,9 +124,8 @@ context:
 `WidgetSpan` is one unbreakable piece. Nothing frames an inline box that a
 line breaks inside, or moves each of its pieces off the baseline.
 
-**Widget:** `InlineFlow` lays out `InlineText`, `InlineBox`, `InlineAtom`,
-`InlineBreak` and `InlineMark` nodes the way a browser lays out a block's
-lines. `InlineFont` is the box's font, as a line reads it.
+**Widget:** `InlineFlow` lays out `InlineText`, `InlineBox`, `InlineAtom` and
+`InlineBreak` nodes the way a browser lays out a block's lines. `InlineFont` is the box's font, as a line reads it.
 
 ```dart
 Widget inlineFlow() => const InlineFlow(
@@ -248,74 +140,6 @@ Widget inlineFlow() => const InlineFlow(
     InlineText(' and press '),
     InlineAtom(child: SizedBox.square(dimension: 14)),
   ],
-);
-```
-
-### InlineFrame
-
-**CSS:** CSS 2.1 §10.6.1 and §10.8.1. An inline box's padding and border take
-room across, but no room down. They stand out over and under the font's
-content area, and do not move the line.
-
-**Flutter:** a `WidgetSpan` with padding is as tall as its padding, and the
-line grows to fit it.
-
-**Widget:** `InlineFrame` frames content that no line breaks: a chip, a badge,
-a padded label. Its `margin` and `insets` take room across and none down, and
-it paints its `decoration` round the content area that `ascent` and `descent`
-give, out over the lines above and below.
-
-```dart
-Widget inlineFrame() => const Text.rich(
-  TextSpan(
-    children: [
-      TextSpan(text: 'Tagged '),
-      WidgetSpan(
-        alignment: PlaceholderAlignment.baseline,
-        baseline: TextBaseline.alphabetic,
-        child: InlineFrame(
-          decoration: BoxDecoration(color: Color(0xFFE0E7FF)),
-          insets: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          ascent: 11,
-          descent: 3,
-          child: Text('chip'),
-        ),
-      ),
-    ],
-  ),
-);
-```
-
-### InlineFrames
-
-**CSS:** css-break-3 §5.4, `box-decoration-break: slice`. An inline box that
-a line breaks inside is one fragment on each line. It is painted as if the
-fragments were set end to end and then cut apart.
-
-**Flutter:** a `TextSpan` has a background colour, not a box. It has no
-padding, border or radius, and nothing marks where one line's piece ends.
-
-**Widget:** `InlineFrames` paints the frame of every `InlineFrameSpan` in the
-paragraph under it, one fragment on each line, in the order a browser paints
-them.
-
-```dart
-Widget inlineFrames() => const InlineFrames(
-  child: Text.rich(
-    TextSpan(
-      children: [
-        TextSpan(text: 'Status '),
-        InlineFrameSpan(
-          decoration: BoxDecoration(color: Color(0xFFFFE4E6)),
-          insets: EdgeInsets.symmetric(horizontal: 4),
-          ascent: 11,
-          descent: 3,
-          children: [TextSpan(text: 'pending review')],
-        ),
-        TextSpan(text: ' since Monday'),
-      ],
-    ),
-  ),
 );
 ```
 
@@ -374,32 +198,6 @@ Widget lastBaseline() => const Row(
 );
 ```
 
-### EdgeBaseline
-
-**CSS:** css-align-3 §9.1. A box with no baseline of its own takes part in
-baseline alignment by its bottom edge.
-
-**Flutter:** a box with no text in it answers no baseline at all.
-
-**Widget:** `EdgeBaseline` answers its child's baseline where the child has
-one, and its bottom edge where it has none (or always, with `only`).
-
-```dart
-Widget edgeBaseline() => const Row(
-  crossAxisAlignment: CrossAxisAlignment.baseline,
-  textBaseline: TextBaseline.alphabetic,
-  children: [
-    Text('Share '),
-    EdgeBaseline(
-      child: SizedBox.square(
-        dimension: 40,
-        child: ColoredBox(color: Color(0xFF94A3B8)),
-      ),
-    ),
-  ],
-);
-```
-
 ### MiddleBaseline, TopBaseline
 
 **CSS:** CSS 2.1 §10.8.1, `vertical-align: middle` and `text-top`.
@@ -446,35 +244,6 @@ Widget middleAndTopBaseline() => const Text.rich(
 );
 ```
 
-### AlignBox
-
-**CSS:** css-align-3 §4.4 (`safe` alignment). It also gives an aligned box a
-baseline.
-
-**Flutter:** on Flutter 3.38 `Align` reports no dry baseline, and asking it
-for one asserts in a debug build, which takes down every paragraph or flex
-line that asks.
-
-**Widget:** `AlignBox` is `Align` with a baseline, plus an `overflow` that lets
-the child run past the box and `safeX` / `safeY` alignment.
-
-```dart
-Widget alignBox() => const Row(
-  crossAxisAlignment: CrossAxisAlignment.baseline,
-  textBaseline: TextBaseline.alphabetic,
-  children: [
-    Text('Label '),
-    Expanded(
-      child: AlignBox(
-        alignment: Alignment.centerLeft,
-        heightFactor: 2,
-        child: Text('stands on the line'),
-      ),
-    ),
-  ],
-);
-```
-
 ## Sizing
 
 ### ShrinkWidth
@@ -515,43 +284,6 @@ Widget minContentWidth() => const MinContentWidth(
     decoration: BoxDecoration(color: Color(0xFFE2E8F0)),
     child: Text('as narrow as its longest word'),
   ),
-);
-```
-
-### FixedWidth
-
-**CSS:** CSS 2.1 §10.2. A box with a stated width answers questions about its
-height at that width.
-
-**Flutter:** `SizedBox(width: 100)` passes the question's own width to its
-child when asked for its intrinsic height. So a 100px column of text, asked
-at 300, answers with one line.
-
-**Widget:** `FixedWidth` asks its child at its own width.
-
-```dart
-Widget fixedWidth() => const IntrinsicHeight(
-  child: FixedWidth(width: 100, child: Text('asked its height at 100 wide')),
-);
-```
-
-### KeywordClamp
-
-**CSS:** css-sizing-3 §5.1. `min-width` and `max-width` can be stated as
-`min-content`, `max-content` or `fit-content`.
-
-**Flutter:** `ConstrainedBox` takes numbers, and a keyword is not a number
-until the child is measured.
-
-**Widget:** `KeywordClamp` measures the child and applies the bound
-(`ContentWidth.min`, `.max` or `.fit`) to the constraints it lays the child
-out under.
-
-```dart
-Widget keywordClamp() => const KeywordClamp(
-  floor: ContentWidth.min,
-  ceiling: ContentWidth.max,
-  child: Text('min-width: min-content; max-width: max-content'),
 );
 ```
 
@@ -610,51 +342,6 @@ Widget fractionalWidth() => const FractionalConstraints(
 );
 ```
 
-### FractionalHeight, FractionalMinHeight, LooseHeight
-
-**CSS:** CSS 2.1 §10.5 and §10.7. A percentage `height` or `min-height` is a
-share of an offered height, and `auto` where none is offered.
-
-**Flutter:** the same infinite share as with the width. Also, a flex line
-hands a stretched item a tight height that reaches its content.
-
-**Widget:** `FractionalHeight` and `FractionalMinHeight` take their share of
-the height they are offered. `LooseHeight` passes on the room it was given
-without the obligation to fill it.
-
-```dart
-Widget fractionalHeight() => const SizedBox(
-  height: 120,
-  child: Row(
-    children: [
-      Expanded(
-        child: FractionalHeight(
-          factor: 0.5,
-          child: ColoredBox(color: Color(0xFFBFDBFE)),
-        ),
-      ),
-      Expanded(
-        child: FractionalMinHeight(
-          factor: 0.25,
-          child: ColoredBox(
-            color: Color(0xFFBBF7D0),
-            child: Text('at least a quarter'),
-          ),
-        ),
-      ),
-      Expanded(
-        child: LooseHeight(
-          child: ColoredBox(
-            color: Color(0xFFFDE68A),
-            child: Text('as tall as its text'),
-          ),
-        ),
-      ),
-    ],
-  ),
-);
-```
-
 ### RatioBox
 
 **CSS:** css-sizing-4 §4.3. A box with a preferred aspect ratio is never
@@ -674,26 +361,6 @@ Widget ratioBox() => const SizedBox(
     aspectRatio: 2,
     child: Text('aspect-ratio: 2, and never shorter than its content'),
   ),
-);
-```
-
-### FloorBox
-
-**CSS:** CSS 2.1 §8.3.1 and §10.7. A last child's bottom margin collapses
-through the end of a box of `auto` height, unless the box's `min-height`
-binds.
-
-**Flutter:** margins never collapse.
-
-**Widget:** `FloorBox` is the box at its content height or at `floor`,
-whichever is taller. Where the floor binds, it stands `margin` shorter, so the
-flow's margin after it lands where Chrome puts it.
-
-```dart
-Widget floorBox() => const FloorBox(
-  floor: 120,
-  margin: 16,
-  child: Text('min-height: 120px over a 16px bottom margin'),
 );
 ```
 
@@ -747,7 +414,7 @@ Widget spill() => const SizedBox(
 );
 ```
 
-## Flex, grid, floats and tables
+## Flex, grid and tables
 
 ### FlexLine, FlexCell
 
@@ -807,41 +474,6 @@ Widget tracks() => const Tracks(
 );
 ```
 
-### FloatFlow, FloatSlot, FloatText
-
-**CSS:** CSS 2.1 §9.5 (floats), §9.5.2 (`clear`), §9.4.1 (block formatting
-contexts) and §8.3.1 (collapsing margins).
-
-**Flutter:** a `Column` cannot take a child out of the stack. It adds margins
-that CSS collapses, and nothing in it shortens the lines of a paragraph beside
-a float.
-
-**Widget:** `FloatFlow` is a block formatting context. A `FloatSlot` floats a
-child left or right, clears it, or makes it a context of its own. A
-`FloatText` paragraph is set a line at a time in the room each line has beside
-the floats.
-
-```dart
-Widget floatFlow() => const FloatFlow(
-  children: [
-    FloatSlot(
-      float: FloatSide.left,
-      width: 80,
-      height: 60,
-      margin: EdgeInsets.only(right: 8),
-      child: ColoredBox(color: Color(0xFFBAE6FD)),
-    ),
-    FloatText(
-      TextSpan(
-        text:
-            'The lines of this paragraph shorten beside the float, '
-            'and run the full width again below it.',
-      ),
-    ),
-  ],
-);
-```
-
 ### TableBox, TableSlot, TableBand, TableShift
 
 **CSS:** CSS 2.1 §17. It covers the automatic and fixed table layouts
@@ -897,62 +529,9 @@ Widget tableCaptions() => TableCaptions(
 );
 ```
 
-### Layers
-
-**CSS:** CSS 2.1 Appendix E. A `z-index` paints a box over the siblings after
-it, including what it paints past its own edge.
-
-**Flutter:** a `Column` paints in document order.
-
-**Widget:** `Layers` is a `Flex` that paints, and hit-tests, its children by
-`z`.
-
-```dart
-Widget layers() => const Layers(
-  direction: Axis.vertical,
-  crossAxisAlignment: CrossAxisAlignment.stretch,
-  z: [1, 0],
-  children: [
-    SizedBox(height: 40, child: ColoredBox(color: Color(0xFF1E293B))),
-    SizedBox(height: 60, child: ColoredBox(color: Color(0xFFF8FAFC))),
-  ],
-);
-```
-
-### MultiColumn
-
-**CSS:** css-multicol-1. `column-count` and `column-width` cut a block's flow
-into columns side by side, balanced: as short as they can be with the flow
-in them. A piece the browser never cuts (css-break-3 §4.4) -- a line box, a
-replaced box, a scroll container -- stands whole in one column; a break
-leaves `orphans` and `widows` lines of a paragraph on either side where it
-can, and a margin at a break is truncated.
-
-**Flutter:** a `Column` is one column, and no widget measures its children
-before it chooses where to cut them.
-
-**Widget:** `MultiColumn` lays each child out at the column's width, kept
-whole, and balances the columns the way Blink does: a first guess of the
-flow's height over the count, grown by the least shortage until the pieces
-fit. `MultiColumn.lines` is a flow whose children are the lines of one
-paragraph.
-
-```dart
-Widget multiColumn() => const MultiColumn(
-  count: 2,
-  gap: 8,
-  spaces: [0, 12, 12],
-  children: [
-    SizedBox(height: 80, child: ColoredBox(color: Color(0xFF1E293B))),
-    SizedBox(height: 40, child: ColoredBox(color: Color(0xFF64748B))),
-    SizedBox(height: 40, child: ColoredBox(color: Color(0xFFCBD5E1))),
-  ],
-);
-```
-
 ## Positioning, scrolling and clipping
 
-### Sticky, StickyBlock, StickyPort
+### Sticky, StickyBlock
 
 **CSS:** css-position-3 §3.4, `position: sticky`. The box is laid out in flow
 and drawn shifted to stay inside its scrollport's edges, moved in by its
@@ -960,7 +539,7 @@ insets, and never out of its containing block.
 
 **Flutter:** sliver headers are slivers, not boxes in a column.
 
-**Widget:** a `Sticky` box is held to the nearest `StickyPort` or viewport,
+**Widget:** a `Sticky` box is held to the nearest `ScrollBox` or viewport,
 and capped by the nearest `StickyBlock`. It is hit where it is drawn.
 
 ```dart
@@ -982,109 +561,6 @@ Widget sticky() => SizedBox(
           ),
       ],
     ),
-  ),
-);
-```
-
-### SpotScope, SpotMark, SpotShift
-
-**CSS:** CSS 2.1 §10.3.7 and §10.6.4, the static position. An absolutely
-positioned box with an `auto` inset is placed where the flow would have put
-it.
-
-**Flutter:** a `Positioned` child of a `Stack` knows nothing about where the
-flow left off.
-
-**Widget:** a `SpotMark` is a box of no size in the flow. A `SpotShift` inside
-a `Positioned` moves its child to where the mark ended up, on the axes that
-the insets leave to the flow. `SpotScope` holds the marks of one containing
-block.
-
-```dart
-Widget spotMark() => const SpotScope(
-  child: Stack(
-    clipBehavior: Clip.none,
-    fit: StackFit.passthrough,
-    children: [
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('The flow before the box'),
-          SpotMark(id: 0),
-          Text('and the flow after it'),
-        ],
-      ),
-      Positioned(left: 0, top: 0, child: SpotShift(id: 0, child: Text('*'))),
-    ],
-  ),
-);
-```
-
-### SpotText
-
-**CSS:** the static position of a box that was taken out of a line between two
-letters that no line breaks between (CSS 2.1 §9.3).
-
-**Flutter:** a placeholder breaks the line before and after it.
-
-**Widget:** a `SpotSpan` in a paragraph holds no text, so it breaks nothing.
-The `SpotText` round the paragraph reads the point off the paragraph's own
-layout.
-
-```dart
-Widget spotText() => const SpotScope(
-  child: Stack(
-    clipBehavior: Clip.none,
-    fit: StackFit.passthrough,
-    children: [
-      SpotText(
-        child: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(text: 'ab'),
-              SpotSpan(id: 0),
-              TextSpan(text: 'cd'),
-            ],
-          ),
-        ),
-      ),
-      Positioned(left: 0, top: 0, child: SpotShift(id: 0, child: Text('^'))),
-    ],
-  ),
-);
-```
-
-### SpotArea
-
-**CSS:** css-flexbox-1 §4.1. An out-of-flow child of a flex container is
-placed in the container's content box, as if it were the only item.
-
-**Widget:** `SpotArea` marks that rectangle, and the `SpotShift` reads both its
-corner and its size.
-
-```dart
-Widget spotArea() => const SpotScope(
-  child: Stack(
-    clipBehavior: Clip.none,
-    fit: StackFit.passthrough,
-    children: [
-      Padding(
-        padding: EdgeInsets.all(16),
-        child: SpotArea(id: 1, child: SizedBox(height: 60)),
-      ),
-      Positioned(
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-        child: SpotShift(
-          id: 1,
-          across: true,
-          child: Text('where the area starts'),
-        ),
-      ),
-    ],
   ),
 );
 ```
@@ -1139,36 +615,6 @@ Widget scrollBox() => SizedBox(
 );
 ```
 
-### DocumentExtent, FixedLayer
-
-**CSS:** css-overflow-3 §2.2 and css-position-3 §3.3. A document scrolls over
-every box in it, not over the root's box alone. A `position: fixed` layer
-never scrolls.
-
-**Flutter:** `SingleChildScrollView` scrolls over its child's size.
-
-**Widget:** `DocumentExtent` is as tall as the furthest bottom edge of
-anything laid out inside it. `FixedLayer` marks a layer that it does not look
-inside.
-
-```dart
-Widget documentExtent() => const SizedBox(
-  height: 120,
-  child: SingleChildScrollView(
-    child: DocumentExtent(
-      child: SizedBox(
-        height: 60,
-        child: OverflowBox(
-          alignment: Alignment.topLeft,
-          maxHeight: 300,
-          child: ColoredBox(color: Color(0xFFE0F2FE)),
-        ),
-      ),
-    ),
-  ),
-);
-```
-
 ## Painting
 
 ### Blend
@@ -1202,48 +648,6 @@ Widget blend() => const Stack(
       ),
     ),
   ],
-);
-```
-
-### TileMask
-
-**CSS:** css-masking-1 §7.6 and §7.7. A `mask-image` is laid out as a
-background is: a tile, repeated.
-
-**Flutter:** a `ShaderMask` takes one shader over the whole box, and no
-gradient shader repeats on a grid.
-
-**Widget:** `TileMask` rasterises the tile once, as Chrome does, and repeats
-it pixel for pixel.
-
-```dart
-Widget tileMask() => const TileMask(
-  gradient: RadialGradient(
-    colors: [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-    stops: [0.4, 0.4],
-  ),
-  width: 5,
-  height: 5,
-  child: SizedBox(height: 60, child: ColoredBox(color: Color(0xFF6366F1))),
-);
-```
-
-### MaskLayers
-
-**CSS:** css-masking-1 §7.9. A mask of several layers, each laid out as a
-background and composited with `mask-composite`.
-
-**Widget:** `MaskLayers` draws its `MaskLayer`s into one picture and keeps
-the box through it.
-
-```dart
-Widget maskLayers() => const MaskLayers(
-  layers: [
-    MaskLayer(
-      gradient: LinearGradient(colors: [Color(0xFF000000), Color(0x00000000)]),
-    ),
-  ],
-  child: SizedBox(height: 60, child: ColoredBox(color: Color(0xFF0EA5E9))),
 );
 ```
 
@@ -1286,16 +690,11 @@ transforms, clippers and values that Flutter's own widgets take.
 | `InnerShadow` | css-backgrounds-3 §7.1.1 | An `inset` shadow inside the padding edge. |
 | `DashedBorder` | css-backgrounds-3 §4.2 | `dashed` and `dotted` sides, laid out as Blink lays them out. |
 | `MiteredBorder` | css-backgrounds-3 §5.5 | Rounded corners between sides of different colours or widths. |
-| `CornerShapeBorder` | css-borders-4 §3.7 | `corner-shape: superellipse()`, `bevel`, `scoop` and `notch`. |
-| `PercentCornerBorder`, `FractionalRadius`, `PaddingEdgeClip` | css-backgrounds-3 §5.1 and §5.2 | `border-radius` as percentages, and the padding edge inside them. |
-| `OutlineRing` | css-ui-4 §4 | An `outline` with `outline-offset`, outside the border edge. |
 | `GradientAngle`, `GradientStripe`, `GradientOval` | css-images-3 §3 | Gradient angles and `repeating-*` gradients at any box size, and `radial-gradient()` shapes. |
 | `LengthStopsGradient`, `LengthStopsRadialGradient` | css-images-3 §3.5.1 | Stops in px, such as `black 160px`. |
 | `GradientBand` | css-backgrounds-3 §3.7 and §3.9 | A background layer that is a band. |
-| `ColorMatrix` | filter-effects-1 §13.1 | `grayscale()`, `sepia()`, `contrast()` and the others, chained. |
 | `InsetClip`, `RoundInsetClip` | css-masking-1 §5.1, css-shapes-1 §3.1.1 | `clip-path: inset()`, including negative insets and share corners. |
-| `CircleClip`, `EllipseClip`, `PolygonClip`, `ClipPoint` | css-shapes-1 §3.1 | `circle()`, `ellipse()` and `polygon()`, in px plus shares of the box. |
-| `RingClip` | css-masking-1 §7.9 | The ring between two box edges. |
+| `PolygonClip`, `ClipPoint` | css-shapes-1 §3.1 | `polygon()`, in px plus shares of the box. |
 
 ```dart
 Widget shadows() => const Row(
@@ -1341,24 +740,16 @@ Widget borders() => const Row(
     ),
     SizedBox(width: 16),
     DecoratedBox(
-      decoration: ShapeDecoration(
-        color: Color(0xFFF472B6),
-        shape: CornerShapeBorder(
-          borderRadius: BorderRadius.all(Radius.circular(24)),
-          curvature: 2,
+      decoration: BoxDecoration(
+        border: MiteredBorder(
+          top: BorderSide(color: Color(0xFF2563EB), width: 3),
+          right: BorderSide(color: Color(0xFFE2E8F0), width: 3),
+          bottom: BorderSide(color: Color(0xFFE2E8F0), width: 3),
+          left: BorderSide(color: Color(0xFFE2E8F0), width: 3),
         ),
+        borderRadius: BorderRadius.all(Radius.circular(20)),
       ),
-      child: SizedBox.square(dimension: 60),
-    ),
-    SizedBox(width: 16),
-    DecoratedBox(
-      decoration: OutlineRing(
-        color: Color(0xFF2563EB),
-        width: 1,
-        offset: 4,
-        borderRadius: BorderRadius.all(Radius.circular(8)),
-      ),
-      child: SizedBox(width: 80, height: 40),
+      child: SizedBox.square(dimension: 40),
     ),
   ],
 );
@@ -1400,11 +791,6 @@ Widget gradients() => const Column(
 Widget clips() => Row(
   children: [
     ClipPath(
-      clipper: const CircleClip(radiusShare: 0.5),
-      child: Container(width: 60, height: 60, color: const Color(0xFF10B981)),
-    ),
-    const SizedBox(width: 16),
-    ClipPath(
       clipper: const PolygonClip([
         ClipPoint(),
         ClipPoint(yShare: 1),
@@ -1429,42 +815,131 @@ shadow is cut by an even-odd path, because `Path.combine` did not cut the hole
 there. `test/shadow_cut_parity_test.dart` reads the same pixels on the VM and
 in Chrome.
 
-## Interaction
+## The rest
 
-### PressWhereDrawn
+| Name | CSS | What Flutter's own cannot say |
+| --- | --- | --- |
+| `FaceMetrics` | CSS 2.1 §10.8.1 | A font's own ascent, descent and line gap, rounded as Blink rounds them, for `LineBox` and `InlineFont`. |
+| `AutoEdges` | css-flexbox-1 §8.1 | `auto` margins, which share the room left over before any alignment does. |
+| `NaturalSize` | css-sizing-3 §5.1 | A picture's natural size and ratio, before the picture has arrived. |
+| `Lifted` | CSS 2.1 Appendix E, step 8 | A stacking context in a static flex item, painted over the static items after it. |
+| `FixedLayer` | css-position-3 §3.3 | A `position: fixed` layer, which adds nothing to what a page scrolls over. |
+| `CanvasFiltered` | filter-effects-1 §2 | A `filter` inside a blended group, which a layer of its own would leave. |
+| `ClippedBackdropBlur` | filter-effects-2 §2.1 | A `backdrop-filter` whose blur still reads past an ancestor's clip. |
+| `edgeSpan` | CSS 2.1 §8.1 | The room an inline box's margin, border and padding take in a line of text. |
 
-**CSS:** CSS 2.1 Appendix E. A press lands on the box painted last at the
-point.
+## Legacy
 
-**Flutter:** a box hit-tests only inside itself. So a control that hangs out
-of the box round it (a bar at the foot of a box of no height, a dialog moved
-to the middle of the window) is not pressed, and the press lands on what is
-drawn under it.
-
-**Widget:** `PressWhereDrawn` goes round a screen. A press then also asks
-each control in the screen (a gesture detector, a text field, a link in a
-paragraph) whether it is drawn at the point and not cut there by a clip. Of
-those, the control painted last takes the press.
+`package:css_box/legacy.dart` holds what a responsive app does not need: the
+layouts of older documents, and the boxes that hold a page to a browser's
+pixels.
 
 ```dart
-Widget pressWhereDrawn() => PressWhereDrawn(
-  child: SizedBox(
-    height: 0,
-    child: OverflowBox(
-      alignment: Alignment.topLeft,
-      maxHeight: 40,
-      child: GestureDetector(
-        onTap: () => debugPrint('pressed where it is drawn'),
-        child: const SizedBox(
-          width: 160,
-          height: 40,
-          child: ColoredBox(color: Color(0xFF22C55E)),
+import 'package:css_box/legacy.dart';
+```
+
+### FloatFlow, FloatSlot, FloatText
+
+**CSS:** CSS 2.1 §9.5 (floats), §9.5.2 (`clear`), §9.4.1 (block formatting
+contexts) and §8.3.1 (collapsing margins).
+
+**Flutter:** a `Column` cannot take a child out of the stack. It adds margins
+that CSS collapses, and nothing in it shortens the lines of a paragraph beside
+a float.
+
+**Widget:** `FloatFlow` is a block formatting context. A `FloatSlot` floats a
+child left or right, clears it, or makes it a context of its own. A
+`FloatText` paragraph is set a line at a time in the room each line has beside
+the floats.
+
+```dart
+Widget floatFlow() => const FloatFlow(
+  children: [
+    FloatSlot(
+      float: FloatSide.left,
+      width: 80,
+      height: 60,
+      margin: EdgeInsets.only(right: 8),
+      child: ColoredBox(color: Color(0xFFBAE6FD)),
+    ),
+    FloatText(
+      TextSpan(
+        text:
+            'The lines of this paragraph shorten beside the float, '
+            'and run the full width again below it.',
+      ),
+    ),
+  ],
+);
+```
+
+### MultiColumn
+
+**CSS:** css-multicol-1. `column-count` and `column-width` cut a block's flow
+into columns side by side, balanced: as short as they can be with the flow
+in them. A piece the browser never cuts (css-break-3 §4.4) -- a line box, a
+replaced box, a scroll container -- stands whole in one column; a break
+leaves `orphans` and `widows` lines of a paragraph on either side where it
+can, and a margin at a break is truncated.
+
+**Flutter:** a `Column` is one column, and no widget measures its children
+before it chooses where to cut them.
+
+**Widget:** `MultiColumn` lays each child out at the column's width, kept
+whole, and balances the columns the way Blink does: a first guess of the
+flow's height over the count, grown by the least shortage until the pieces
+fit. `MultiColumn.lines` is a flow whose children are the lines of one
+paragraph.
+
+```dart
+Widget multiColumn() => const MultiColumn(
+  count: 2,
+  gap: 8,
+  spaces: [0, 12, 12],
+  children: [
+    SizedBox(height: 80, child: ColoredBox(color: Color(0xFF1E293B))),
+    SizedBox(height: 40, child: ColoredBox(color: Color(0xFF64748B))),
+    SizedBox(height: 40, child: ColoredBox(color: Color(0xFFCBD5E1))),
+  ],
+);
+```
+
+### DocumentExtent, FixedLayer
+
+**CSS:** css-overflow-3 §2.2 and css-position-3 §3.3. A document scrolls over
+every box in it, not over the root's box alone. A `position: fixed` layer
+never scrolls.
+
+**Flutter:** `SingleChildScrollView` scrolls over its child's size.
+
+**Widget:** `DocumentExtent` is as tall as the furthest bottom edge of
+anything laid out inside it. `FixedLayer`, in `css_box.dart`, marks a layer that
+it does not look inside.
+
+```dart
+Widget documentExtent() => const SizedBox(
+  height: 120,
+  child: SingleChildScrollView(
+    child: DocumentExtent(
+      child: SizedBox(
+        height: 60,
+        child: OverflowBox(
+          alignment: Alignment.topLeft,
+          maxHeight: 300,
+          child: ColoredBox(color: Color(0xFFE0F2FE)),
         ),
       ),
     ),
   ),
 );
 ```
+
+### InlineFrameSpan, SnappedBackground, SnappedClipRRect, SnappedPicture
+
+- `InlineFrameSpan` is an inline box's background and border on every line it
+  is on, in a `FloatText` (css-break-3 §5.4).
+- `SnappedBackground`, `SnappedClipRRect` and `SnappedPicture` paint on whole
+  logical pixels, as Blink snaps a background, a clip and a picture.
 
 ## Width bands
 

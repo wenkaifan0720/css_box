@@ -23,7 +23,7 @@ void main() {
 
   test('every Dart block of the README is in lib/snippets.dart', () {
     final blocks = _dartBlocks(readme);
-    expect(blocks.length, greaterThanOrEqualTo(40));
+    expect(blocks.length, greaterThanOrEqualTo(31));
     for (final block in blocks) {
       expect(snippets.contains(_squeezed(block)), isTrue, reason: block);
     }

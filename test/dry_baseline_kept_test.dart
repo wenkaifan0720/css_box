@@ -329,16 +329,16 @@ void main() {
   });
 
   testWidgets('what a guarded box measures of what it holds is followed too', (tester) async {
-    // `EdgeBaseline(only: true)` asks its child no baseline -- but measures
-    // it, and an `Align` answers a size.
+    // `MiddleBaseline` asks its child no baseline -- but measures it, and an
+    // `Align` answers a size.
     final log = <String>[];
-    await tester.pumpWidget(_ltr(EdgeBaseline(only: true, child: Align(child: _Measured(log)))));
-    final edge = tester.renderObject<RenderBox>(find.byType(EdgeBaseline));
+    await tester.pumpWidget(_ltr(MiddleBaseline(over: 0, child: Align(child: _Measured(log)))));
+    final middle = tester.renderObject<RenderBox>(find.byType(MiddleBaseline));
     const room = BoxConstraints(maxWidth: 300);
     log.clear();
-    expect(dryBaselineOf(edge, room, TextBaseline.alphabetic), 20);
+    expect(dryBaselineOf(middle, room, TextBaseline.alphabetic), 10);
     final once = log.length;
-    dryBaselineOf(edge, room, TextBaseline.alphabetic);
+    dryBaselineOf(middle, room, TextBaseline.alphabetic);
     expect(log, hasLength(once));
   });
 
@@ -348,8 +348,8 @@ void main() {
     // where the guarded box over it is asked a baseline unguarded too.
     await tester.pumpWidget(
       _ltr(
-        const EdgeBaseline(
-          only: true,
+        const MiddleBaseline(
+          over: 0,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -362,8 +362,8 @@ void main() {
         ),
       ),
     );
-    final edge = tester.renderObject<RenderBox>(find.byType(EdgeBaseline));
-    expect(dryBaselineOf(edge, const BoxConstraints(maxWidth: 300), TextBaseline.alphabetic), isNotNull);
+    final middle = tester.renderObject<RenderBox>(find.byType(MiddleBaseline));
+    expect(dryBaselineOf(middle, const BoxConstraints(maxWidth: 300), TextBaseline.alphabetic), isNotNull);
     expect(tester.takeException(), isNull);
   });
 }

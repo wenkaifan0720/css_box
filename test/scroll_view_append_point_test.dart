@@ -20,6 +20,7 @@
 // guesses how far it scrolls from those it has: one more child moves that
 // guess, not where anything is nor where the scroll ends.)
 import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

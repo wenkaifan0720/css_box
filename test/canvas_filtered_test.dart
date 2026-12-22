@@ -119,7 +119,12 @@ void main() {
     final rgb = await shoot(
       tester,
       CanvasFiltered(
-        imageFilter: ColorMatrix.invert(1).toFilter(),
+        imageFilter: const ColorFilter.matrix([
+          -1, 0, 0, 0, 255, //
+          0, -1, 0, 0, 255,
+          0, 0, -1, 0, 255,
+          0, 0, 0, 1, 0,
+        ]),
         child: const SizedBox(
           width: 100,
           height: 100,

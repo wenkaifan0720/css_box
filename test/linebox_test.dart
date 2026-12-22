@@ -98,16 +98,6 @@ void main() {
     expect(across(tester, RichText), 0);
   });
 
-  testWidgets('rtl: a hung first word wider than its room hangs out of the left too', (tester) async {
-    // Hung 14 out, the first line's room is the paragraph's width and 14:
-    // the least width is 112 - 14 = 98, the paragraph is laid out 98 wide
-    // and put 28 out on the left, and its first line ends 14 past the
-    // box's right edge.
-    await tester.pumpWidget(_box(IndentedText('aaaaaaaa bb', indent: -14, style: _style)));
-    expect(tester.getSize(find.byType(IndentedText)).width, 98);
-    expect(across(tester, IndentedText), -28);
-  });
-
   testWidgets('a line box stood on its baseline in another line stands on the baseline it draws', (tester) async {
     // A 17.25px box on a 20px line whose strut keeps 13.5 above the
     // baseline: the line is 17.25 over 6.5, 23.75 in CSS, which Skia draws

@@ -312,7 +312,7 @@ class RenderGlyphBackgrounds extends RenderProxyBox with ChildDryBaseline, KeptU
   /// The tile [span] repeats, [size] across, drawn ONCE as Chrome draws a
   /// tile it repeats: on the next whole number of device pixels up, at
   /// least one, the gradient sampled at their centres (cc's
-  /// `PaintShader::CreateScaledPaintRecord`, as `TileMask` draws its own).
+  /// `PaintShader::CreateScaledPaintRecord`).
   ui.Image _tileOf(_Piece piece, Size size) {
     final key = (size, _dpr);
     if (piece.image != null && piece.imageOf == key) return piece.image!;

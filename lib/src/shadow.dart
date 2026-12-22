@@ -3,9 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 
-import 'corner.dart';
-import 'percent_corner.dart';
-
 /// [outer], to have the outline a shadow is cut to added to it: an even-odd
 /// path, so what is added inside [outer] is a hole in it.
 ///
@@ -31,30 +28,12 @@ Path _cut(Rect outer) => Path()
 /// The list is in PAINT ORDER: the last one is on top, which is the first
 /// one `box-shadow` names.
 class OuterShadow extends Decoration {
-  const OuterShadow({required this.shadows, this.borderRadius, this.corners, this.shape})
-    : assert(shape == null || corners == null && borderRadius == null);
+  const OuterShadow({required this.shadows, this.borderRadius});
 
   final List<BoxShadow> shadows;
 
   /// The border box's corners, which the shadows grow from and are cut to.
   final BorderRadius? borderRadius;
-
-  /// The border box's corners as SHARES of its size (`border-radius: 5%`,
-  /// css-backgrounds-3 5.1), read at the size the box is painted at; where
-  /// given, it is the outline and [borderRadius] is not read. A French news site's video
-  /// thumbnails are `border-radius: 5%` pictures with a shadow under them
-  /// and no background.
-  final PercentCornerBorder? corners;
-
-  /// An outline NO PAIR OF RADII DESCRIBES, given whole: a `corner-shape`
-  /// (css-borders-4) bevels or scoops the corner its radius boxes. The
-  /// shadows are cast of that outline, moved by their offsets, and cut out
-  /// of it, as Blink casts them of the box's contour. A spread grows an
-  /// outline by its radii, which this one has none of: a shadow of any
-  /// spread is not drawn round it -- but round a [CornerShapeBorder] that
-  /// can say where its edges move to ([CornerShapeBorder.getSpreadPath], a
-  /// bevel's), which is that.
-  final ShapeBorder? shape;
 
   @override
   BoxPainter createBoxPainter([VoidCallback? onChanged]) => _OuterShadowPainter(this);
@@ -66,31 +45,16 @@ class OuterShadow extends Decoration {
   static OuterShadow? lerp(OuterShadow? a, OuterShadow? b, double t) {
     if (identical(a, b)) return a;
     if (a == null) {
-      return OuterShadow(
-        shadows: BoxShadow.lerpList(null, b!.shadows, t) ?? const [],
-        borderRadius: b.borderRadius,
-        corners: b.corners,
-        shape: b.shape,
-      );
+      return OuterShadow(shadows: BoxShadow.lerpList(null, b!.shadows, t) ?? const [], borderRadius: b.borderRadius);
     }
     if (b == null) {
-      return OuterShadow(
-        shadows: BoxShadow.lerpList(a.shadows, null, t) ?? const [],
-        borderRadius: a.borderRadius,
-        corners: a.corners,
-        shape: a.shape,
-      );
+      return OuterShadow(shadows: BoxShadow.lerpList(a.shadows, null, t) ?? const [], borderRadius: a.borderRadius);
     }
     if (t == 0.0) return a;
     if (t == 1.0) return b;
-    if (a.corners != b.corners || a.shape != b.shape) {
-      return t < 0.5 ? a : b;
-    }
     return OuterShadow(
       shadows: BoxShadow.lerpList(a.shadows, b.shadows, t) ?? const [],
       borderRadius: BorderRadius.lerp(a.borderRadius, b.borderRadius, t),
-      corners: a.corners,
-      shape: a.shape,
     );
   }
 
@@ -116,13 +80,11 @@ class OuterShadow extends Decoration {
   bool operator ==(Object other) =>
       other is OuterShadow &&
       other.borderRadius == borderRadius &&
-      other.corners == corners &&
-      other.shape == shape &&
       other.shadows.length == shadows.length &&
       InnerShadow._same(other.shadows, shadows);
 
   @override
-  int get hashCode => Object.hash(borderRadius, corners, shape, Object.hashAll(shadows));
+  int get hashCode => Object.hash(borderRadius, Object.hashAll(shadows));
 }
 
 class _OuterShadowPainter extends BoxPainter {
@@ -162,24 +124,8 @@ class _OuterShadowPainter extends BoxPainter {
     for (final s in deco.shadows) {
       reach = math.max(reach, s.blurRadius * 3 + s.spreadRadius.abs() + s.offset.distance + 1);
     }
-    if (deco.shape case final shape?) {
-      final outline = shape.getOuterPath(box, textDirection: configuration.textDirection);
-      canvas.save();
-      canvas.clipPath(_cut(box.inflate(reach))..addPath(outline, Offset.zero));
-      for (final s in deco.shadows) {
-        final cast = s.spreadRadius == 0
-            ? outline
-            : shape is CornerShapeBorder
-            ? shape.getSpreadPath(box, s.spreadRadius, textDirection: configuration.textDirection)
-            : null;
-        if (cast == null) continue;
-        canvas.drawPath(cast.shift(s.offset), s.toPaint());
-      }
-      canvas.restore();
-      return;
-    }
     final radius = deco.borderRadius?.resolve(configuration.textDirection);
-    final edge = deco.corners?.outer(box) ?? (radius == null ? RRect.fromRectXY(box, 0, 0) : radius.toRRect(box));
+    final edge = radius == null ? RRect.fromRectXY(box, 0, 0) : radius.toRRect(box);
     final outside = _cut(box.inflate(reach))..addRRect(edge);
     // A SHADOW WITH NO BLUR is its outline less the box's, filled as that
     // one path. Cut out by a clip instead, it leaks where the two share an
@@ -223,8 +169,7 @@ class _OuterShadowPainter extends BoxPainter {
 /// The list is in PAINT ORDER: the last one is on top, which is the first
 /// one `box-shadow` names.
 class InnerShadow extends Decoration {
-  const InnerShadow({required this.shadows, this.inset, this.borderRadius, this.corners})
-    : assert(corners == null || borderRadius == null);
+  const InnerShadow({required this.shadows, this.inset, this.borderRadius});
 
   final List<BoxShadow> shadows;
 
@@ -233,13 +178,6 @@ class InnerShadow extends Decoration {
 
   /// The padding box's corners, which the shadow is cut to.
   final BorderRadius? borderRadius;
-
-  /// The BORDER box's corners as shares of its size, in place of
-  /// [borderRadius]: read at the size the box is painted at, and the
-  /// padding edge [inset] in from them, each radius less the sides beside
-  /// it (see [PercentCornerBorder.paddingEdge]). A Russian news site's avatar rings are
-  /// `inset` shadows on `border-radius: 50%`.
-  final PercentCornerBorder? corners;
 
   @override
   BoxPainter createBoxPainter([VoidCallback? onChanged]) => _InnerShadowPainter(this);
@@ -255,7 +193,6 @@ class InnerShadow extends Decoration {
         shadows: BoxShadow.lerpList(null, b!.shadows, t) ?? const [],
         inset: b.inset,
         borderRadius: b.borderRadius,
-        corners: b.corners,
       );
     }
     if (b == null) {
@@ -263,17 +200,14 @@ class InnerShadow extends Decoration {
         shadows: BoxShadow.lerpList(a.shadows, null, t) ?? const [],
         inset: a.inset,
         borderRadius: a.borderRadius,
-        corners: a.corners,
       );
     }
     if (t == 0.0) return a;
     if (t == 1.0) return b;
-    if (a.corners != b.corners) return t < 0.5 ? a : b;
     return InnerShadow(
       shadows: BoxShadow.lerpList(a.shadows, b.shadows, t) ?? const [],
       inset: EdgeInsets.lerp(a.inset, b.inset, t),
       borderRadius: BorderRadius.lerp(a.borderRadius, b.borderRadius, t),
-      corners: a.corners,
     );
   }
 
@@ -300,10 +234,6 @@ class InnerShadow extends Decoration {
 
   /// The padding edge of a box painted at [rect]: the shadow's clip.
   RRect _edge(Rect rect, TextDirection? textDirection) {
-    if (corners case final corners?) {
-      final outer = corners.outer(rect);
-      return inset == null ? outer : PercentCornerBorder.paddingEdge(outer, inset!);
-    }
     final box = inset == null ? rect : inset!.deflateRect(rect);
     return borderRadius?.resolve(textDirection).toRRect(box) ?? RRect.fromRectXY(box, 0, 0);
   }
@@ -313,7 +243,6 @@ class InnerShadow extends Decoration {
       other is InnerShadow &&
       other.inset == inset &&
       other.borderRadius == borderRadius &&
-      other.corners == corners &&
       other.shadows.length == shadows.length &&
       _same(other.shadows, shadows);
 
@@ -325,7 +254,7 @@ class InnerShadow extends Decoration {
   }
 
   @override
-  int get hashCode => Object.hash(inset, borderRadius, corners, Object.hashAll(shadows));
+  int get hashCode => Object.hash(inset, borderRadius, Object.hashAll(shadows));
 }
 
 class _InnerShadowPainter extends BoxPainter {

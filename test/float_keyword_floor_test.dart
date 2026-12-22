@@ -5,7 +5,7 @@
 // `<fieldset>` at `width: 100px; min-width: fit-content` round `seven
 // eight nine ten` in a 220px column is as wide as the words on one line
 // (`fixtures/fieldset-in-float-flow` p5, was f5).
-import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
