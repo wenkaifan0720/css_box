@@ -20,8 +20,18 @@ import 'package:flutter_test/flutter_test.dart';
 // on the same strut, 25.59375 tall, so unscaled it stands on the line's own
 // baseline; scaled, its strut grows and its baseline moves down in it, and
 // the box reaches over the line.
-const _body = TextStyle(fontSize: 16, height: 1.6, letterSpacing: 0.32, leadingDistribution: TextLeadingDistribution.even);
-const _solid = TextStyle(fontSize: 16, height: 1, letterSpacing: 0.32, leadingDistribution: TextLeadingDistribution.even);
+const _body = TextStyle(
+  fontSize: 16,
+  height: 1.6,
+  letterSpacing: 0.32,
+  leadingDistribution: TextLeadingDistribution.even,
+);
+const _solid = TextStyle(
+  fontSize: 16,
+  height: 1,
+  letterSpacing: 0.32,
+  leadingDistribution: TextLeadingDistribution.even,
+);
 const _strut = StrutStyle(fontSize: 13.9224, height: 25.6 / 13.9224, leading: 0, forceStrutHeight: true);
 const _line = ValueKey('line');
 const _after = ValueKey('after');
@@ -74,7 +84,9 @@ Widget _page(Widget line, double scale) => MediaQuery(
 
 void main() {
   for (final scale in const [1.3, 2.0]) {
-    testWidgets('a box its text scale raises past the strut: the line asked is the line laid out, at $scale', (t) async {
+    testWidgets('a box its text scale raises past the strut: the line asked is the line laid out, at $scale', (
+      t,
+    ) async {
       await t.pumpWidget(_page(_label(_scaledBox), scale));
       expect(t.takeException(), isNull);
       final line = t.renderObject<RenderBox>(find.byKey(_line));
@@ -94,7 +106,12 @@ void main() {
     // the strut keeps 18.
     const inside = SizedBox(
       height: 12.8,
-      child: Text('Agent', softWrap: false, style: TextStyle(fontSize: 8, height: 1.6), strutStyle: StrutStyle(fontSize: 8, height: 1.6, leading: 0, forceStrutHeight: true)),
+      child: Text(
+        'Agent',
+        softWrap: false,
+        style: TextStyle(fontSize: 8, height: 1.6),
+        strutStyle: StrutStyle(fontSize: 8, height: 1.6, leading: 0, forceStrutHeight: true),
+      ),
     );
     await t.pumpWidget(_page(_label(inside), 1.0));
     expect(t.takeException(), isNull);

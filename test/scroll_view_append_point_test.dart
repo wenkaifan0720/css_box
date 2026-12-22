@@ -37,7 +37,11 @@ Widget _pinned(double body, {Widget? last, double? bar, Size? window}) {
     clipBehavior: Clip.none,
     slivers: [
       const PinnedHeaderSliver(
-        child: SizedBox(key: _head, height: 64, child: ColoredBox(color: Color(0xFF3050A0))),
+        child: SizedBox(
+          key: _head,
+          height: 64,
+          child: ColoredBox(color: Color(0xFF3050A0)),
+        ),
       ),
       SliverToBoxAdapter(
         child: Inset(
@@ -80,7 +84,11 @@ Widget _pinned(double body, {Widget? last, double? bar, Size? window}) {
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  child: SizedBox(key: _bar, height: bar, child: const ColoredBox(color: Color(0xFF202020))),
+                  child: SizedBox(
+                    key: _bar,
+                    height: bar,
+                    child: const ColoredBox(color: Color(0xFF202020)),
+                  ),
                 ),
               ],
             ),
@@ -137,20 +145,23 @@ Future<({Map<Key, Rect> rects, double extent})> _laidOut(
 void main() {
   for (final (w, h) in const [(390.0, 844.0), (1024.0, 768.0), (1440.0, 900.0)]) {
     for (final body in const [200.0, 3000.0]) {
-      testWidgets('a page $body tall that scrolls itself, an empty last sliver in it, in a $w x $h window is laid out as '
-          'without', (t) async {
-        t.view.devicePixelRatio = 1;
-        t.view.physicalSize = Size(w, h);
-        addTearDown(t.view.reset);
-        for (final scroll in const [0.0, 500.0, double.infinity]) {
-          final was = await _laidOut(t, _app(_pinned(body)), scroll: scroll);
-          final now = await _laidOut(t, _app(_pinned(body, last: const SizedBox.shrink())), scroll: scroll);
-          expect(now.rects, was.rects, reason: 'scrolled to $scroll');
-          expect(now.extent, was.extent, reason: 'scrolled to $scroll');
-          // The header stays pinned at the top.
-          expect(now.rects[_head], Rect.fromLTWH(0, 0, w, 64), reason: 'scrolled to $scroll');
-        }
-      });
+      testWidgets(
+        'a page $body tall that scrolls itself, an empty last sliver in it, in a $w x $h window is laid out as '
+        'without',
+        (t) async {
+          t.view.devicePixelRatio = 1;
+          t.view.physicalSize = Size(w, h);
+          addTearDown(t.view.reset);
+          for (final scroll in const [0.0, 500.0, double.infinity]) {
+            final was = await _laidOut(t, _app(_pinned(body)), scroll: scroll);
+            final now = await _laidOut(t, _app(_pinned(body, last: const SizedBox.shrink())), scroll: scroll);
+            expect(now.rects, was.rects, reason: 'scrolled to $scroll');
+            expect(now.extent, was.extent, reason: 'scrolled to $scroll');
+            // The header stays pinned at the top.
+            expect(now.rects[_head], Rect.fromLTWH(0, 0, w, 64), reason: 'scrolled to $scroll');
+          }
+        },
+      );
 
       testWidgets('what is added as the last sliver of a page $body tall in a $w x $h window stands after it and is '
           'scrolled to', (t) async {
@@ -169,8 +180,12 @@ void main() {
         expect(now.extent, body > h ? was.extent + 80 : 0);
         if (body > h) {
           // Scrolled to its end, the last of what is added is at the window's foot.
-          final end = await _laidOut(t, _app(_pinned(body, last: added)), scroll: double.infinity,
-              keys: const [..._keys, _more]);
+          final end = await _laidOut(
+            t,
+            _app(_pinned(body, last: added)),
+            scroll: double.infinity,
+            keys: const [..._keys, _more],
+          );
           expect(end.rects[_more]!.bottom, h);
           expect(end.rects[_head], Rect.fromLTWH(0, 0, w, 64));
         }
@@ -178,7 +193,9 @@ void main() {
     }
   }
 
-  testWidgets('a bar the page fixes to the foot of the window stays there, over what is added where the scroll ends', (t) async {
+  testWidgets('a bar the page fixes to the foot of the window stays there, over what is added where the scroll ends', (
+    t,
+  ) async {
     const window = Size(390, 844);
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = window;
@@ -201,7 +218,12 @@ void main() {
     );
     // Empty, the page with its bar is as without it.
     for (final scroll in const [0.0, 500.0, double.infinity]) {
-      final was = await _laidOut(t, _app(_pinned(3000, bar: 60, window: window)), scroll: scroll, keys: const [..._keys, _bar]);
+      final was = await _laidOut(
+        t,
+        _app(_pinned(3000, bar: 60, window: window)),
+        scroll: scroll,
+        keys: const [..._keys, _bar],
+      );
       final now = await _laidOut(t, page(added: false), scroll: scroll, keys: const [..._keys, _bar]);
       expect(now.rects, was.rects, reason: 'scrolled to $scroll');
       expect(now.extent, was.extent, reason: 'scrolled to $scroll');
@@ -222,26 +244,35 @@ void main() {
     expect(pressed, ['more']);
   });
 
-  testWidgets('laid out with no bound below, a page with an empty last sliver is as tall as without, and one with something '
-      'in it taller by that', (t) async {
-    t.view.devicePixelRatio = 1;
-    t.view.physicalSize = const Size(390, 844);
-    addTearDown(t.view.reset);
-    Future<double> tall(Widget? last) async {
-      await t.pumpWidget(
-        _app(OverflowBox(alignment: Alignment.topCenter, maxHeight: double.infinity, child: _pinned(3000, last: last))),
-      );
-      await t.pumpAndSettle();
-      final height = t.getSize(find.byType(CustomScrollView)).height;
-      await t.pumpWidget(const SizedBox());
-      return height;
-    }
+  testWidgets(
+    'laid out with no bound below, a page with an empty last sliver is as tall as without, and one with something '
+    'in it taller by that',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      Future<double> tall(Widget? last) async {
+        await t.pumpWidget(
+          _app(
+            OverflowBox(
+              alignment: Alignment.topCenter,
+              maxHeight: double.infinity,
+              child: _pinned(3000, last: last),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        final height = t.getSize(find.byType(CustomScrollView)).height;
+        await t.pumpWidget(const SizedBox());
+        return height;
+      }
 
-    final was = await tall(null);
-    expect(was, greaterThan(3000));
-    expect(await tall(const SizedBox.shrink()), was);
-    expect(await tall(const SizedBox(height: 80)), was + 80);
-  });
+      final was = await tall(null);
+      expect(was, greaterThan(3000));
+      expect(await tall(const SizedBox.shrink()), was);
+      expect(await tall(const SizedBox(height: 80)), was + 80);
+    },
+  );
 
   for (final listed in const [false, true]) {
     final kind = listed ? 'a ListView' : 'the Column of a SingleChildScrollView';
@@ -265,8 +296,12 @@ void main() {
       for (final body in const [200.0, 3000.0]) {
         for (final scroll in const [0.0, 500.0, double.infinity]) {
           final was = await _laidOut(t, _app(page(body)), scroll: scroll, keys: const [_page, _foot]);
-          final now = await _laidOut(t, _app(page(body, last: const SizedBox.shrink())), scroll: scroll,
-              keys: const [_page, _foot]);
+          final now = await _laidOut(
+            t,
+            _app(page(body, last: const SizedBox.shrink())),
+            scroll: scroll,
+            keys: const [_page, _foot],
+          );
           expect(now.rects, was.rects, reason: '$body tall, scrolled to $scroll');
           // A ListView lays its children out only as they are scrolled to,
           // and until its end is laid out guesses how far it scrolls from
@@ -278,8 +313,12 @@ void main() {
         }
         // Something added stands after the foot, at the page's width, and
         // is scrolled to.
-        final added = await _laidOut(t, _app(page(body, last: const SizedBox(key: _more, height: 80))),
-            scroll: double.infinity, keys: const [_foot, _more]);
+        final added = await _laidOut(
+          t,
+          _app(page(body, last: const SizedBox(key: _more, height: 80))),
+          scroll: double.infinity,
+          keys: const [_foot, _more],
+        );
         expect(added.rects[_more], Rect.fromLTWH(0, added.rects[_foot]!.bottom, 390, 80));
         if (body > 844) expect(added.rects[_more]!.bottom, 844);
       }

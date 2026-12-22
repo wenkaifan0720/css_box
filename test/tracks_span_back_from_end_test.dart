@@ -14,7 +14,9 @@ Widget _grid({int? column, int? columnEnd, int columnSpan = 1}) => Directionalit
     alignment: Alignment.topLeft,
     child: Tracks(
       key: const ValueKey('grid'),
-      columns: [TrackSize.repeat(3, [TrackSize.fixed(10)])],
+      columns: [
+        TrackSize.repeat(3, [TrackSize.fixed(10)]),
+      ],
       children: [
         TrackCell(
           column: column,

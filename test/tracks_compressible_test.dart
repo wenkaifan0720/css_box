@@ -80,7 +80,9 @@ void main() {
     expect(pic.left, (1408 - 200) / 2);
   });
 
-  testWidgets('Compressible wrapping RatioBox matches layout height with zero intrinsic rounding drift', (tester) async {
+  testWidgets('Compressible wrapping RatioBox matches layout height with zero intrinsic rounding drift', (
+    tester,
+  ) async {
     await _pump(
       tester,
       Directionality(

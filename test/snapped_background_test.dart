@@ -23,12 +23,18 @@ void main() {
                   alignment: Alignment.topLeft,
                   children: [
                     Positioned(
-                      left: 3.51, top: top, width: 16, height: 16,
+                      left: 3.51,
+                      top: top,
+                      width: 16,
+                      height: 16,
                       child: const SnappedClipRRect(
                         key: clipped,
                         borderRadius: BorderRadius.all(Radius.circular(4)),
                         child: OverflowBox(
-                          minWidth: 30, maxWidth: 30, minHeight: 30, maxHeight: 30,
+                          minWidth: 30,
+                          maxWidth: 30,
+                          minHeight: 30,
+                          maxHeight: 30,
                           child: ColoredBox(color: Color(0xff000000)),
                         ),
                       ),
@@ -49,7 +55,10 @@ void main() {
           int red(int x, int y) => data.getUint8((y * image.width + x) * 4);
           final y = top.round();
           expect([red(12, y - 1), red(12, y), red(4, y)], [255, 0, 255]);
-          final corner = [for (var i = 0; i < 4; i++) for (var j = 0; j < 4; j++) red(4 + i, y + j)];
+          final corner = [
+            for (var i = 0; i < 4; i++)
+              for (var j = 0; j < 4; j++) red(4 + i, y + j),
+          ];
           expect(corner.any((value) => value > 0 && value < 255), isTrue);
         } finally {
           image.dispose();
@@ -75,7 +84,10 @@ void main() {
                   alignment: Alignment.topLeft,
                   children: [
                     Positioned(
-                      left: 3.51, top: 3.51, width: 20, height: 20,
+                      left: 3.51,
+                      top: 3.51,
+                      width: 20,
+                      height: 20,
                       child: Transform.scale(
                         scale: 0.5,
                         alignment: Alignment.topLeft,
@@ -83,7 +95,10 @@ void main() {
                           alignment: Alignment.topLeft,
                           children: [
                             Positioned(
-                              left: 0, top: 2.6, width: 16, height: 2,
+                              left: 0,
+                              top: 2.6,
+                              width: 16,
+                              height: 2,
                               child: SnappedBackground(
                                 key: stripe,
                                 beforeScale: beforeScale,
@@ -259,7 +274,10 @@ void main() {
                 children: [
                   for (final (top, height) in const [(3.5, 0.5), (8.75, 0.5), (14.0, 0.5), (19.25, 0.03)])
                     Positioned(
-                      left: 0, top: top, width: 8, height: height,
+                      left: 0,
+                      top: top,
+                      width: 8,
+                      height: height,
                       child: const SnappedBackground(decoration: BoxDecoration(color: Color(0xff000000))),
                     ),
                 ],

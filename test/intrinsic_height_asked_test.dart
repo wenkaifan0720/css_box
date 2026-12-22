@@ -25,14 +25,16 @@ final _children = <String, Widget Function()>{
   'ratio': () => const AspectRatio(aspectRatio: 2, child: ColoredBox(color: Color(0xFF000000))),
   'fixed': () => const SizedBox(width: 50, height: 30),
   'badge': () => const Text.rich(
-    TextSpan(children: [
-      TextSpan(text: '​'),
-      WidgetSpan(
-        alignment: PlaceholderAlignment.baseline,
-        baseline: TextBaseline.alphabetic,
-        child: SizedBox(height: 20, child: Text('ab', style: _t, softWrap: false)),
-      ),
-    ]),
+    TextSpan(
+      children: [
+        TextSpan(text: '​'),
+        WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: SizedBox(height: 20, child: Text('ab', style: _t, softWrap: false)),
+        ),
+      ],
+    ),
     style: _t,
     softWrap: false,
     textScaler: TextScaler.noScaling,
@@ -42,29 +44,33 @@ final _children = <String, Widget Function()>{
     lineHeight: 25.59375,
     ascent: 18,
     child: Text.rich(
-      TextSpan(children: [
-        TextSpan(text: '\u200B', style: TextStyle(letterSpacing: 0)),
-        WidgetSpan(
-          alignment: PlaceholderAlignment.baseline,
-          baseline: TextBaseline.alphabetic,
-          child: SizedBox(
-            height: 25.59375,
-            child: Text('ab', softWrap: false, style: TextStyle(fontSize: 16, height: 1.6), strutStyle: _forced),
+      TextSpan(
+        children: [
+          TextSpan(text: '\u200B', style: TextStyle(letterSpacing: 0)),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: SizedBox(
+              height: 25.59375,
+              child: Text('ab', softWrap: false, style: TextStyle(fontSize: 16, height: 1.6), strutStyle: _forced),
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
       style: TextStyle(fontSize: 16, height: 1),
       strutStyle: _forced,
       softWrap: false,
       textScaler: TextScaler.noScaling,
     ),
   ),
-  'tiles': () => const Wrap(children: [
-    SizedBox(width: 40, height: 10),
-    SizedBox(width: 40, height: 10),
-    SizedBox(width: 40, height: 10),
-    SizedBox(width: 40, height: 10),
-  ]),
+  'tiles': () => const Wrap(
+    children: [
+      SizedBox(width: 40, height: 10),
+      SizedBox(width: 40, height: 10),
+      SizedBox(width: 40, height: 10),
+      SizedBox(width: 40, height: 10),
+    ],
+  ),
 };
 
 final _boxes = <String, Widget Function(Widget)>{
@@ -92,22 +98,42 @@ final _boxes = <String, Widget Function(Widget)>{
   'ShrinkWidth room .5': (c) => ShrinkWidth(roomFactor: 0.5, child: c),
   'LineBox 20': (c) => LineBox(lineHeight: 20, child: c),
   'GapWrap': (c) => GapWrap(spacing: 4, runSpacing: 4, children: [c, const SizedBox(width: 30, height: 10)]),
-  'FlexLine row': (c) => FlexLine(children: [FlexCell(child: c), const SizedBox(width: 30, height: 10)]),
+  'FlexLine row': (c) => FlexLine(
+    children: [
+      FlexCell(child: c),
+      const SizedBox(width: 30, height: 10),
+    ],
+  ),
   'FlexLine row start': (c) => FlexLine(
     crossAxisAlignment: CrossAxisAlignment.start,
-    children: [FlexCell(child: c), const SizedBox(width: 30, height: 10)],
+    children: [
+      FlexCell(child: c),
+      const SizedBox(width: 30, height: 10),
+    ],
   ),
   'FlexLine row baseline': (c) => FlexLine(
     crossAxisAlignment: CrossAxisAlignment.baseline,
-    children: [FlexCell(child: c), const SizedBox(width: 30, height: 10, child: Text('x', style: TextStyle(fontSize: 6)))],
+    children: [
+      FlexCell(child: c),
+      const SizedBox(width: 30, height: 10, child: Text('x', style: TextStyle(fontSize: 6))),
+    ],
   ),
   'FlexLine wrap': (c) => FlexLine(
     wrap: true,
     spacing: 4,
     runSpacing: 4,
-    children: [FlexCell(child: c), const SizedBox(width: 30, height: 10)],
+    children: [
+      FlexCell(child: c),
+      const SizedBox(width: 30, height: 10),
+    ],
   ),
-  'FlexLine column': (c) => FlexLine(direction: Axis.vertical, children: [FlexCell(child: c), const SizedBox(height: 10)]),
+  'FlexLine column': (c) => FlexLine(
+    direction: Axis.vertical,
+    children: [
+      FlexCell(child: c),
+      const SizedBox(height: 10),
+    ],
+  ),
   'MultiColumn 2': (c) => MultiColumn(count: 2, gap: 8, children: [c, const SizedBox(height: 10)]),
 };
 
@@ -119,23 +145,25 @@ void main() {
       for (final c in _children.entries) {
         for (final scale in const [1.0, 1.3, 2.0]) {
           for (final width in const [40.0, 120.0, 400.0]) {
-            await t.pumpWidget(MediaQuery(
-              data: MediaQueryData(size: const Size(800, 600), textScaler: TextScaler.linear(scale)),
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: SizedBox(
-                    width: width,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [KeyedSubtree(key: k, child: b.value(c.value()))],
+            await t.pumpWidget(
+              MediaQuery(
+                data: MediaQueryData(size: const Size(800, 600), textScaler: TextScaler.linear(scale)),
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: width,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [KeyedSubtree(key: k, child: b.value(c.value()))],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ));
+            );
             final what = '${b.key} | ${c.key} | x$scale | w$width';
             final e = t.takeException();
             if (e != null) {

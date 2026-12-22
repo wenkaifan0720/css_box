@@ -17,7 +17,12 @@ import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _style = TextStyle(fontFamily: 'Fx', fontSize: 11, height: 13.2 / 11, leadingDistribution: TextLeadingDistribution.even);
+const _style = TextStyle(
+  fontFamily: 'Fx',
+  fontSize: 11,
+  height: 13.2 / 11,
+  leadingDistribution: TextLeadingDistribution.even,
+);
 
 Widget _box(double width, String words, {TextAlign align = TextAlign.center}) => Directionality(
   textDirection: TextDirection.ltr,

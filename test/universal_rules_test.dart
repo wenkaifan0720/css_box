@@ -88,10 +88,15 @@ void main() {
     // 5. Hit testing at child interior and padding edge.
     final refHit = BoxHitTestResult();
     final candHit = BoxHitTestResult();
-    expect(candBox.hitTest(candHit, position: const Offset(20, 20)), refBox.hitTest(refHit, position: const Offset(20, 20)));
+    expect(
+      candBox.hitTest(candHit, position: const Offset(20, 20)),
+      refBox.hitTest(refHit, position: const Offset(20, 20)),
+    );
   });
 
-  testWidgets('U-SIZE (ConstrainedBox.tightFor <-> SizedBox): nested both ways matches all observables', (tester) async {
+  testWidgets('U-SIZE (ConstrainedBox.tightFor <-> SizedBox): nested both ways matches all observables', (
+    tester,
+  ) async {
     final refKey = GlobalKey();
     final candKey = GlobalKey();
 
@@ -110,12 +115,7 @@ void main() {
                   constraints: const BoxConstraints.tightFor(width: 84, height: 36),
                   child: sampleCssChild(GlobalKey()),
                 ),
-                SizedBox(
-                  key: candKey,
-                  width: 84,
-                  height: 36,
-                  child: sampleCssChild(GlobalKey()),
-                ),
+                SizedBox(key: candKey, width: 84, height: 36, child: sampleCssChild(GlobalKey())),
               ],
             ),
           ),

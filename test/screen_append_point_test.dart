@@ -93,7 +93,11 @@ Widget _page(double body, {double? bar, Size? window}) {
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  child: SizedBox(key: _bar, height: bar, child: const ColoredBox(color: Color(0xFF202020))),
+                  child: SizedBox(
+                    key: _bar,
+                    height: bar,
+                    child: const ColoredBox(color: Color(0xFF202020)),
+                  ),
                 ),
               ],
             ),
@@ -129,7 +133,9 @@ Future<({Map<Key, Rect> rects, double extent})> _laidOut(
     await t.pump();
   }
   final got = (
-    rects: {for (final k in [..._keys, ...more]) k: t.getRect(find.byKey(k))},
+    rects: {
+      for (final k in [..._keys, ...more]) k: t.getRect(find.byKey(k)),
+    },
     extent: position.maxScrollExtent,
   );
   // The next pump starts from a fresh tree.
@@ -140,7 +146,9 @@ Future<({Map<Key, Rect> rects, double extent})> _laidOut(
 void main() {
   for (final (w, h) in const [(390.0, 844.0), (1024.0, 768.0), (1440.0, 900.0)]) {
     for (final body in const [200.0, 3000.0]) {
-      testWidgets('a page $body tall with an empty widget under it in a $w x $h window is laid out as without', (t) async {
+      testWidgets('a page $body tall with an empty widget under it in a $w x $h window is laid out as without', (
+        t,
+      ) async {
         t.view.devicePixelRatio = 1;
         t.view.physicalSize = Size(w, h);
         addTearDown(t.view.reset);
@@ -156,7 +164,9 @@ void main() {
         }
       });
 
-      testWidgets('what is added under a page $body tall in a $w x $h window stands after it and is scrolled to', (t) async {
+      testWidgets('what is added under a page $body tall in a $w x $h window stands after it and is scrolled to', (
+        t,
+      ) async {
         t.view.devicePixelRatio = 1;
         t.view.physicalSize = Size(w, h);
         addTearDown(t.view.reset);
@@ -169,13 +179,20 @@ void main() {
         expect(now.rects[_more], Rect.fromLTWH(0, page.bottom, w, 80));
         expect(now.extent, was.extent + 80);
         // Scrolled to its end, the last of what is added is at the window's foot.
-        final end = await _laidOut(t, _app(_Appended(_page(body), after: added)), scroll: double.infinity, more: const [_more]);
+        final end = await _laidOut(
+          t,
+          _app(_Appended(_page(body), after: added)),
+          scroll: double.infinity,
+          more: const [_more],
+        );
         expect(end.rects[_more]!.bottom, h);
       });
     }
   }
 
-  testWidgets('a bar the page fixes to the foot of the window stays there, under what is added where the scroll ends', (t) async {
+  testWidgets('a bar the page fixes to the foot of the window stays there, under what is added where the scroll ends', (
+    t,
+  ) async {
     const window = Size(390, 844);
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = window;
@@ -196,7 +213,12 @@ void main() {
     );
     // Empty, the page with its bar is as on the screen without it.
     for (final scroll in const [0.0, 500.0, double.infinity]) {
-      final was = await _laidOut(t, _app(_Screen(_page(3000, bar: 60, window: window))), scroll: scroll, more: const [_bar]);
+      final was = await _laidOut(
+        t,
+        _app(_Screen(_page(3000, bar: 60, window: window))),
+        scroll: scroll,
+        more: const [_bar],
+      );
       final now = await _laidOut(t, screen(added: false), scroll: scroll, more: const [_bar]);
       expect(now.rects, was.rects, reason: 'scrolled to $scroll');
       expect(now.extent, was.extent, reason: 'scrolled to $scroll');
