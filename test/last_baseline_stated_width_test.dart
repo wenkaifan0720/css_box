@@ -4,7 +4,7 @@
 // writes as a baseline row of the strut and a `LastBaseline` round the
 // atom (or the atom as a placeholder on the block's own lines). With a
 // `width`, the atom is a `SizedBox` -- Flutter's own `RenderConstrainedBox`
-// -- or css_box's `FixedWidth`, and `dryLastBaselineOf` (`dry.dart`) has to
+// -- and `dryLastBaselineOf` (`dry.dart`) has to
 // ask its child at the box's OWN offer (its constraints enforced, its width
 // tight), not at the one it was handed: there the words come to one long
 // line, the child is not the box's size, and the walk answered the box's
@@ -107,24 +107,6 @@ void main() {
     expect(t.getTopLeft(find.byKey(k)).dy, 0);
     final box = atomOf(t, k);
     expect(dryLastBaselineOf(box, const BoxConstraints(maxWidth: 200), alpha), _laidOut(t, k));
-  });
-
-  testWidgets('css_box FixedWidth, the stated width a placeholder is written as, answers the same', (t) async {
-    final k = GlobalKey();
-    await t.pumpWidget(
-      measuredFirst(
-        k,
-        const FixedWidth(
-          width: 60,
-          child: Text('one two six', style: style, strutStyle: strut),
-        ),
-      ),
-    );
-    expect(t.getTopLeft(find.byKey(k)).dy, 0);
-    final box = atomOf(t, k);
-    const c = BoxConstraints(maxWidth: 200);
-    expect(dryLastBaselineOf(box, c, alpha)! - dryBaselineOf(box, c, alpha)!, 40);
-    expect(dryLastBaselineOf(box, c, alpha), _laidOut(t, k));
   });
 
   testWidgets('NEGATIVE: one line in a stated width stands on it', (t) async {

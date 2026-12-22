@@ -75,13 +75,13 @@ void main() {
   // border of 4px on the top and the sides, the fill cut to the padding box
   // -- each radius less the border beside it, 46 across and 56 down.
   const solid = LinearGradient(colors: [Color(0xFF000000), Color(0xFF000000)]);
-  const dome = PercentCornerBorder(topLeft: FractionalRadius(0.5, 1), topRight: FractionalRadius(0.5, 1));
+  const dome = BorderRadius.vertical(top: Radius.elliptical(50, 60));
   const inset = EdgeInsets.fromLTRB(4, 4, 4, 0);
 
-  testWidgets('corners that are shares of the box cut the band inside the border, read at its size', (tester) async {
+  testWidgets('round corners cut the band inside the border, each radius less the border beside it', (tester) async {
     final rgba = await _paint(
       tester,
-      const GradientBand(gradient: solid, inset: inset, clipInset: true, corners: dome),
+      const GradientBand(gradient: solid, inset: inset, clipInset: true, borderRadius: dome),
     );
     expect(_alpha(rgba, 70, 26), 255, reason: 'under the top of the dome');
     expect(_alpha(rgba, 70, 21), 0, reason: 'the clear border over it');
@@ -92,14 +92,14 @@ void main() {
     // the tile repeated out under the border.
     final whole = await _paint(
       tester,
-      const GradientBand(gradient: solid, inset: inset, repeatX: true, repeatY: true, corners: dome),
+      const GradientBand(gradient: solid, inset: inset, repeatX: true, repeatY: true, borderRadius: dome),
     );
     expect(_alpha(whole, 70, 21), 255, reason: 'under the clear border');
     expect(_alpha(whole, 22, 22), 0, reason: 'outside the curve');
     expect(
       const GradientBand(
         gradient: solid,
-        corners: dome,
+        borderRadius: dome,
       ).getClipPath(const Rect.fromLTWH(0, 0, 100, 60), TextDirection.ltr).contains(const Offset(3, 3)),
       isFalse,
     );

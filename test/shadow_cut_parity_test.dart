@@ -103,19 +103,6 @@ void main() {
     expect(_alpha(px, 15, 15), 0, reason: 'in the corner the spread leaves');
   });
 
-  testWidgets('a shadow cast of a shape is cut out of the shape', (tester) async {
-    final px = await _paint(
-      tester,
-      const OuterShadow(
-        shadows: [BoxShadow(color: _red, offset: Offset(0, 8))],
-        shape: StadiumBorder(),
-      ),
-    );
-    expect(_alpha(px, 70, 50), 0, reason: 'inside the stadium');
-    expect(_alpha(px, 70, 85), 255, reason: 'below the stadium');
-    expect(_alpha(px, 70, 15), 0, reason: 'above the stadium: the shadow is cast down');
-  });
-
   testWidgets("an inset shadow is a band inside the padding edge, the rest of the box clear", (tester) async {
     // `inset 0 -2px 0`: the hole the light comes through is the box moved
     // up by 2, so a 2px band along the bottom is in shadow.

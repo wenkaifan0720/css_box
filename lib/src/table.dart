@@ -520,44 +520,11 @@ class RenderTableShift extends RenderShiftedBox with AsksGuarded, PassesBaseline
   }
 }
 
-/// Rows of a table held to the edges of the view they scroll in, as one
-/// box: a `position: sticky` row group (css-position-3 3.4), [rows] rows
-/// from [row]. A start inset holds it down from the leading edge, an end
-/// inset up from the trailing one, and the table is its block: a pricing
-/// table's head of plan names and their buttons stays under the page's bar
-/// as the rows go by, and goes up with the last of them. As [Sticky] reads
-/// them, the insets are lengths and shares of the scrollport's height.
-@immutable
-class StickyRows {
-  const StickyRows({this.row = 0, this.rows = 1, this.top, this.bottom, this.topShare, this.bottomShare});
-
-  final int row, rows;
-
-  /// The insets, as lengths; null is `auto`, unless its share says more.
-  final double? top, bottom;
-
-  /// The insets' shares of the scrollport's height, on top of the lengths.
-  final double? topShare, bottomShare;
-
-  @override
-  bool operator ==(Object other) =>
-      other is StickyRows &&
-      other.row == row &&
-      other.rows == rows &&
-      other.top == top &&
-      other.bottom == bottom &&
-      other.topShare == topShare &&
-      other.bottomShare == bottomShare;
-
-  @override
-  int get hashCode => Object.hash(row, rows, top, bottom, topShare, bottomShare);
-}
-
 /// The table itself: the cells, and the bands drawn behind them.
 ///
-/// It is the BLOCK of the [Sticky] boxes in its cells, and holds its own
-/// [sticky] rows: a cell held as the page scrolls stays in the table, and
-/// goes with it once its last row goes by.
+/// It is the BLOCK of the [Sticky] boxes in its cells: a cell held as the
+/// page scrolls stays in the table, and goes with it once its last row goes
+/// by.
 class TableBox extends MultiChildRenderObjectWidget {
   const TableBox({
     super.key,
@@ -568,12 +535,8 @@ class TableBox extends MultiChildRenderObjectWidget {
     this.minWidth,
     this.maxWidth,
     this.height,
-    this.sticky = const [],
     super.children,
   });
-
-  /// The rows held to the edges of the view as it scrolls ([StickyRows]).
-  final List<StickyRows> sticky;
 
   /// `border-spacing`, which `border-collapse: collapse` makes zero.
   final Size spacing;
@@ -600,15 +563,11 @@ class TableBox extends MultiChildRenderObjectWidget {
     minWidth: minWidth,
     maxWidth: maxWidth,
     height: height,
-    sticky: sticky,
-    scrolls: sticky.isEmpty ? const [] : scrollsRound(context),
     textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
   );
 
   @override
   void updateRenderObject(BuildContext context, RenderTableBox renderObject) => renderObject
-    ..sticky = sticky
-    ..scrolls = sticky.isEmpty ? const [] : scrollsRound(context)
     ..textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr
     ..spacing = spacing
     ..fixed = fixed
@@ -626,8 +585,7 @@ class RenderTableBox extends RenderBox
         ContainerRenderObjectMixin<RenderBox, TableBoxParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, TableBoxParentData>,
         KeptUnderHatch,
-        PaintOrder,
-        HearsScrolls
+        PaintOrder
     implements HoldsSticky {
   RenderTableBox({
     Size spacing = Size.zero,
@@ -637,12 +595,9 @@ class RenderTableBox extends RenderBox
     double? minWidth,
     double? maxWidth,
     double? height,
-    List<StickyRows> sticky = const [],
-    List<ViewportOffset> scrolls = const [],
     TextDirection textDirection = TextDirection.ltr,
     List<RenderBox>? children,
-  }) : _sticky = sticky,
-       _spacing = spacing,
+  }) : _spacing = spacing,
        _textDirection = textDirection,
        _fixed = fixed,
        _width = width,
@@ -650,26 +605,13 @@ class RenderTableBox extends RenderBox
        _minWidth = minWidth,
        _maxWidth = maxWidth,
        _height = height {
-    this.scrolls = scrolls;
     addAll(children);
-  }
-
-  /// The rows held as the view scrolls ([TableBox.sticky]).
-  List<StickyRows> get sticky => _sticky;
-  List<StickyRows> _sticky;
-  set sticky(List<StickyRows> v) {
-    if (listEquals(_sticky, v)) return;
-    _sticky = v;
-    markNeedsPaint();
   }
 
   /// The table is its cells' block, with nothing between ([HoldsSticky]):
   /// its own padding and border are round it.
   @override
   EdgeInsets get inset => EdgeInsets.zero;
-
-  /// Where each row starts and ends down the table, as last laid out.
-  List<double> _rowTops = const [], _rowEnds = const [];
 
   /// The table's `direction`, from the [Directionality] round it: right to
   /// left the first column is the rightmost (CSS 2.1 17.5), and every cell
@@ -1073,8 +1015,6 @@ class RenderTableBox extends RenderBox
       rows[i].y = y;
       y += rows[i].height + spacing.height;
     }
-    _rowTops = [for (final r in rows) r.y];
-    _rowEnds = [for (final r in rows) r.y + r.height];
     double spanned(int start, int span) {
       var h = 0.0;
       for (var j = start; j < start + span && j < rowCount; j++) {
@@ -1188,94 +1128,33 @@ class RenderTableBox extends RenderBox
   static int _zOf(RenderBox child) => child is RenderTableSlot ? child.z : 0;
 
   bool get _stacked {
-    if (_sticky.isNotEmpty) return true;
     for (var c = firstChild; c != null; c = childAfter(c)) {
       if (_zOf(c) != 0) return true;
     }
     return false;
   }
 
-  /// The held rows ([sticky]) [child] is in: a cell of one, or a band
-  /// across no row outside it; null where none.
-  StickyRows? _heldOf(RenderBox child) {
-    if (_sticky.isEmpty) return null;
-    final (from, to) = switch (child) {
-      RenderTableSlot c => (c.row, c.row + 1),
-      RenderTableBand b when b.rows != null => (b.row, b.row + b.rows!),
-      _ => (-1, -1),
-    };
-    if (from < 0) return null;
-    for (final h in _sticky) {
-      if (from >= h.row && to <= h.row + h.rows) return h;
-    }
-    return null;
-  }
-
-  /// How far the rows [h] are drawn down from where they were laid out:
-  /// the least that keeps them inside the scrollport's edges moved in by
-  /// their insets ([stickyPortOf]), and never out of the table, which caps
-  /// the shift without reversing it -- as [RenderSticky.shift] holds a box.
-  double _shiftOf(StickyRows h) {
-    final last = math.min(h.row + h.rows, _rowTops.length) - 1;
-    if (!attached || !hasSize || h.row < 0 || h.row > last) return 0;
-    final port = stickyPortOf(this);
-    if (port == null || !port.hasSize) return 0;
-    final table = MatrixUtils.transformPoint(getTransformTo(port), Offset.zero).dy;
-    final top = table + _rowTops[h.row], end = table + _rowEnds[last];
-    final room = port.size.height;
-    double? inset(double? length, double? share) =>
-        length == null && share == null ? null : (length ?? 0) + (share ?? 0) * room;
-    final t = inset(h.top, h.topShare), b = inset(h.bottom, h.bottomShare);
-    var dy = 0.0;
-    if (t != null) dy = math.max(0.0, t - top);
-    if (dy == 0.0 && b != null) dy = math.min(0.0, (room - b) - end);
-    return dy > 0 ? math.min(dy, math.max(0.0, table + size.height - end)) : math.max(dy, math.min(0.0, table - top));
-  }
-
-  /// How far [child] is drawn down from where it was laid out: the shift of
-  /// the held rows it is in ([sticky]), or none.
-  double heldShiftOf(RenderBox child) {
-    final h = _heldOf(child);
-    return h == null ? 0 : _shiftOf(h);
-  }
-
   /// The children in paint order: the cells by [RenderTableSlot.z], the
-  /// bands at 0, those of one z in the order held -- but the held rows'
-  /// ([sticky]) after the rest at their z, as a positioned box paints after
-  /// the boxes of the flow (CSS 2.1 appendix E).
+  /// bands at 0, those of one z in the order held.
   @override
   List<RenderBox> get paintOrder => _painted();
 
   List<RenderBox> _painted() {
-    final kids = <(int, int, int, RenderBox)>[];
+    final kids = <(int, int, RenderBox)>[];
     var i = 0;
     for (var c = firstChild; c != null; c = childAfter(c)) {
-      kids.add((_zOf(c), _heldOf(c) == null ? 0 : 1, i++, c));
+      kids.add((_zOf(c), i++, c));
     }
-    kids.sort(
-      (a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : (a.$2 != b.$2 ? a.$2.compareTo(b.$2) : a.$3.compareTo(b.$3)),
-    );
-    return [for (final k in kids) k.$4];
-  }
-
-  Offset _drawnAt(RenderBox child) {
-    final at = (child.parentData! as TableBoxParentData).offset;
-    final dy = heldShiftOf(child);
-    return dy == 0 ? at : at.translate(0, dy);
+    kids.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+    return [for (final k in kids) k.$3];
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
     if (!_stacked) return defaultPaint(context, offset);
     for (final child in _painted()) {
-      context.paintChild(child, _drawnAt(child) + offset);
+      context.paintChild(child, (child.parentData! as TableBoxParentData).offset + offset);
     }
-  }
-
-  @override
-  void applyPaintTransform(RenderBox child, Matrix4 transform) {
-    final at = _drawnAt(child);
-    transform.multiply(Matrix4.translationValues(at.dx, at.dy, 0));
   }
 
   @override
@@ -1283,7 +1162,7 @@ class RenderTableBox extends RenderBox
     if (!_stacked) return defaultHitTestChildren(result, position: position);
     for (final child in _painted().reversed) {
       final hit = result.addWithPaintOffset(
-        offset: _drawnAt(child),
+        offset: (child.parentData! as TableBoxParentData).offset,
         position: position,
         hitTest: (r, p) => child.hitTest(r, position: p),
       );

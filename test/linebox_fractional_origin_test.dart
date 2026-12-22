@@ -4,23 +4,15 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('a fractional line origin uses the painted paragraph baseline', (
-    tester,
-  ) async {
+  testWidgets('a fractional line origin uses the painted paragraph baseline', (tester) async {
     const face = FaceMetrics(unitsPerEm: 16, ascent: 13, descent: 3);
-    const style = TextStyle(
-      fontSize: 16,
-      height: 17.25 / 16,
-      leadingDistribution: TextLeadingDistribution.even,
-    );
+    const style = TextStyle(fontSize: 16, height: 17.25 / 16, leadingDistribution: TextLeadingDistribution.even);
     const label = Text('X', style: style);
     final painter = TextPainter(
       text: const TextSpan(text: 'X', style: style),
       textDirection: TextDirection.ltr,
     )..layout();
-    final native = painter.computeDistanceToActualBaseline(
-      TextBaseline.alphabetic,
-    );
+    final native = painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
     final shift = face.baselineIn(17.25, 16) - native.round();
     painter.dispose();
     final key = GlobalKey();
@@ -42,17 +34,9 @@ void main() {
                       Positioned(
                         left: 0,
                         top: 4 + i * 24 + i * .25,
-                        child: const LineBox(
-                          face: face,
-                          lineHeight: 17.25,
-                          child: label,
-                        ),
+                        child: const LineBox(face: face, lineHeight: 17.25, child: label),
                       ),
-                      Positioned(
-                        left: 24,
-                        top: 4 + i * 24 + i * .25 + shift,
-                        child: label,
-                      ),
+                      Positioned(left: 24, top: 4 + i * 24 + i * .25 + shift, child: label),
                     ],
                   ],
                 ),
@@ -62,8 +46,7 @@ void main() {
         ),
       ),
     );
-    final frame =
-        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final frame = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final counts = await tester.runAsync(() async {
       final image = await frame.toImage();
       final data = (await image.toByteData())!;

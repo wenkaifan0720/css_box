@@ -248,15 +248,16 @@ void main() {
       );
     });
 
-    testWidgets("corners that are shares of the box: the ellipse they come to, dashed round", (tester) async {
+    testWidgets('an ellipse, dashed round', (tester) async {
       // Read off Chrome 151: `2px dashed; border-radius: 50%` on a 300x54
-      // border box -- the corners 150 by 27, read off the box at paint.
+      // border box -- the corners 150 by 27.
       final bytes = await tester.runAsync(() async {
         final rec = ui.PictureRecorder();
-        const DashedBorder.fromBorderSide(
-          BorderSide(color: Color(0xFF000000), width: 2),
-          corners: PercentCornerBorder(all: FractionalRadius(0.5, 0.5)),
-        ).paint(Canvas(rec), const Rect.fromLTWH(0, 0, 300, 54));
+        const DashedBorder.fromBorderSide(BorderSide(color: Color(0xFF000000), width: 2)).paint(
+          Canvas(rec),
+          const Rect.fromLTWH(0, 0, 300, 54),
+          borderRadius: const BorderRadius.all(Radius.elliptical(150, 27)),
+        );
         final image = await rec.endRecording().toImage(300, 54);
         final data = await image.toByteData();
         image.dispose();

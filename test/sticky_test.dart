@@ -2,6 +2,18 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:css_box/css_box.dart';
 
+class _Counts extends CustomPainter {
+  const _Counts(this.painted);
+
+  final VoidCallback painted;
+
+  @override
+  void paint(Canvas canvas, Size size) => painted();
+
+  @override
+  bool shouldRepaint(_Counts old) => false;
+}
+
 // The test view is 800x600, and this page scrolls in it.
 Widget _page(List<Widget> kids) => Directionality(
   textDirection: TextDirection.ltr,
@@ -84,14 +96,15 @@ void main() {
       expect(tester.getTopLeft(find.byKey(a)).dy, 700);
     });
 
-    testWidgets('inside a port, is held to the port\'s edges', (tester) async {
+    testWidgets('in a scroll box, is held to the box\'s edges', (tester) async {
       final a = GlobalKey();
       await tester.pumpWidget(
         _page([
           const SizedBox(height: 86),
-          StickyPort(
-            child: SizedBox(
-              height: 60,
+          SizedBox(
+            height: 60,
+            child: ScrollBox(
+              vertical: true,
               child: StickyBlock(
                 child: Column(
                   children: [Sticky(top: 8, child: SizedBox(key: a, height: 40))],
@@ -123,6 +136,40 @@ void main() {
       await tester.tapAt(const Offset(10, 120));
       expect(taps, 1);
     });
+  });
+
+  testWidgets('a sticky box hears the scroll that takes the place of its first', (tester) async {
+    // A repaint boundary round the block: only the box itself asks to be
+    // painted again as the page scrolls.
+    final c = ScrollController(), painted = <double>[];
+    addTearDown(c.dispose);
+    Widget page(ScrollPhysics physics) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: SingleChildScrollView(
+        controller: c,
+        physics: physics,
+        child: RepaintBoundary(
+          child: StickyBlock(
+            child: SizedBox(
+              height: 2000,
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Sticky(
+                  top: 0,
+                  child: CustomPaint(size: const Size(100, 40), painter: _Counts(() => painted.add(c.offset))),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(page(const ClampingScrollPhysics()));
+    await tester.pumpWidget(page(const BouncingScrollPhysics()));
+    painted.clear();
+    c.jumpTo(100);
+    await tester.pump();
+    expect(painted, [100]);
   });
 
   group('an inset that is a share of the scrollport', () {

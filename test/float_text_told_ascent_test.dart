@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 import 'package:css_box/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter/widgets.dart';

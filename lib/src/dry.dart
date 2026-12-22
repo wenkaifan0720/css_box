@@ -455,7 +455,7 @@ bool _answersUnguarded(RenderBox box, {bool baseline = true, bool alignsOnly = f
           o is! RenderConstrainedBox &&
           o is! RenderIntrinsicWidth &&
           o is! RenderIntrinsicHeight &&
-          !_answersOne(o.child, spanned: _spanned(o))) {
+          !_answersOne(o.child)) {
         return false;
       }
       asks = baseline;
@@ -621,21 +621,12 @@ bool _sizedLeaf(RenderObject o) {
 /// inline-block on the baseline holds: an item of a blurred card, a box
 /// that measures its content, a row of a label and an icon, a button.
 /// Read as answering none, each put its whole paragraph under the hatch.
-/// Where [box] is asked what the paragraph asks ([spanned], [_spanned]) it
-/// is asked with no bound on its height, and laid out so: what stands on
-/// its edge ([PassesBaseline.standsOnEdge]) has an edge to stand on there,
-/// or throws when it is laid out. A box that measures what it holds asks
-/// it in another room, and is followed by the walk on its own.
-bool _answersOne(RenderObject? box, {bool spanned = false}) {
+bool _answersOne(RenderObject? box) {
   for (var o = box; o != null;) {
     if (o is RenderParagraph) return true;
-    if (spanned && o is PassesBaseline && o.standsOnEdge) return true;
-    if (o is RenderFlex ||
-        o is RenderWrap ||
-        (o is RenderStack && o is! RenderIndexedStack) ||
-        (o is PassesBaseline && o.passes)) {
+    if (o is RenderFlex || o is RenderWrap || (o is RenderStack && o is! RenderIndexedStack) || o is PassesBaseline) {
       var one = false;
-      o.visitChildren((c) => one = one || _answersOne(c, spanned: spanned));
+      o.visitChildren((c) => one = one || _answersOne(c));
       return one;
     }
     if (_handsOn(o) ||
@@ -678,39 +669,13 @@ bool _handsOn(RenderObject o) =>
     o.runtimeType.toString() == '_RenderScaledInlineWidget' ||
     o.runtimeType.toString() == '_RenderColoredBox';
 
-/// Whether [box] is the box a span on a paragraph's baseline holds, or one
-/// under it through boxes that hand on what they are asked ([_handsOn]):
-/// asked what the paragraph asks, in the room it lays the span out in.
-bool _spanned(RenderObject box) {
-  for (var o = box; ;) {
-    final up = o.parent;
-    if (up is RenderParagraph) {
-      return (o.parentData! as TextParentData).span?.alignment == PlaceholderAlignment.baseline;
-    }
-    if (up == null || !_handsOn(up)) return false;
-    o = up;
-  }
-}
-
 /// A box of css_box's that answers a dry baseline wherever a box it holds
-/// answers one ([passes]), so the walk passes it too: a `LastBaseline`
-/// answers its child's last line; an `Inset`, a `ShrinkWidth`, a
-/// `FractionalWidth`, a `Balance`, a `LineBox`, a table's cell and an
-/// `EdgeBaseline` their child's, where they place it; and a `FlexLine` its
-/// first item's, synthesized where the item has none.
+/// answers one, so the walk passes it too: a `LastBaseline` answers its
+/// child's last line; an `Inset`, a `ShrinkWidth`, a `FractionalWidth`, a
+/// `LineBox` and a table's cell their child's, where they place it; and a
+/// `FlexLine` its first item's, synthesized where the item has none.
 @internal
-mixin PassesBaseline on RenderBox {
-  /// Whether, as it is set, the box answers a dry baseline wherever a box
-  /// it holds answers one. An `EdgeBaseline` that stands on its edge
-  /// alone answers its height, which is none where the height has no
-  /// bound.
-  bool get passes => true;
-
-  /// Whether the box answers a dry baseline whatever it holds where its
-  /// height has a bound: an `EdgeBaseline` stands on its bottom edge where
-  /// what it holds answers none.
-  bool get standsOnEdge => false;
-}
+mixin PassesBaseline on RenderBox {}
 
 /// Whether a proxy asked a dry baseline its child does not answer asks
 /// `RenderBox.computeDryBaseline` instead, which asserts outside the hatch

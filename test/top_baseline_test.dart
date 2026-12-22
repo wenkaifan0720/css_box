@@ -5,6 +5,7 @@
 // words at `text-top` (`fixtures/valign-text-bottom-words` n5), in a
 // paragraph and beside a float (`fixtures/float-widget-nested-align`).
 import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 import 'package:css_box/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

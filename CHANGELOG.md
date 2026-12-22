@@ -1,3 +1,38 @@
+## 0.2.0
+
+A smaller package: what no page is made of is gone, and what only an older
+document needs is a library of its own.
+
+- **Breaking:** add `package:css_box/legacy.dart`, and move there from
+  `package:css_box/css_box.dart`:
+  - `FloatFlow`, `FloatSlot`, `FloatText`, `FloatClear`, `FloatSide`,
+    `FloatWidth`, `InlineFrameSpan`
+  - `MultiColumn`
+  - `DocumentExtent` (`FixedLayer` stays)
+  - `SnappedBackground`, `SnappedClipRRect`, `SnappedPicture`
+- **Breaking:** remove, with their render objects:
+  - Text: `Balance`, `Pretty`, `IndentedText`, `BlockEllipsis`, `LineClamp`,
+    `ClampedBlock`, `InlineFrame`, `InlineFrames`, `InlineMark`, `OffsetSpan`,
+    `OffsetSpans`, `SmallCapsSpan`, `indentSpan`. `InlineFlow` still balances
+    its lines, sets them pretty and indents the first.
+  - Sizing and alignment: `AlignBox`, `EdgeBaseline`, `FixedWidth`,
+    `KeywordClamp`, `ContentWidth`, `FractionalHeight`, `FractionalMinHeight`,
+    `LooseHeight`, `FloorBox`, `GapWrap`
+  - Position and order: `Layers`, `PressWhereDrawn`, `SectionPin`,
+    `StickyPort`, `StickyRows`, and `SpotScope` with the rest of the `Spot*`
+    widgets
+  - Paint: `TileMask`, `MaskLayers`, `MaskLayer`, `ColorMatrix`, `OutlineRing`,
+    `CornerShapeBorder`, `PercentCornerBorder`, `FractionalRadius`,
+    `PaddingEdgeClip`, `CircleClip`, `EllipseClip`, `RingClip`
+- **Breaking:** remove the parameters that only those took: `corners` of
+  `DashedBorder`, `MiteredBorder`, `OuterShadow`, `InnerShadow` and
+  `GradientBand`, `OuterShadow.shape`, `LineBox.grown` (a `GrownLine`),
+  `TableBox.sticky`, `Spill.room`.
+- **Breaking:** `package:css_box/rendering.dart` no longer shows `StatedWidth`,
+  `contentIntrinsicWidth`, `Overhangs`, `HearsScrolls`, `scrollsRound` or
+  `stickyPortOf`.
+- `han` is internal: no library shows it.
+
 ## 0.1.7
 
 - `RenderInset`, `FlexLine`, `Tracks`, `Shrink`, and dry-layout walkers:

@@ -17,7 +17,12 @@ import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _style = TextStyle(fontFamily: 'Fx', fontSize: 11, height: 13.2 / 11, leadingDistribution: TextLeadingDistribution.even);
+const _style = TextStyle(
+  fontFamily: 'Fx',
+  fontSize: 11,
+  height: 13.2 / 11,
+  leadingDistribution: TextLeadingDistribution.even,
+);
 
 Widget _box(double width, String words, {TextAlign align = TextAlign.center}) => Directionality(
   textDirection: TextDirection.ltr,
@@ -61,6 +66,13 @@ void main() {
     await tester.pumpWidget(_box(20, 'incomprehensible a b', align: TextAlign.left));
     final box = tester.renderObject<RenderBox>(find.byKey(const ValueKey('box')));
     expect(box.size.height, closeTo(2 * _line, 0.01));
+  });
+
+  testWidgets('a forced break after a long word ends its line', (tester) async {
+    // `a b` on one line but for the newline between them.
+    await tester.pumpWidget(_box(20, 'incomprehensible a\nb', align: TextAlign.left));
+    final box = tester.renderObject<RenderBox>(find.byKey(const ValueKey('box')));
+    expect(box.size.height, closeTo(3 * _line, 0.01));
   });
 
   testWidgets('NEGATIVE: every word fits', (tester) async {

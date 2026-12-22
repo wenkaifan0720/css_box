@@ -52,22 +52,28 @@ void main() {
 
   testWidgets('NEGATIVE: offered a height, the ratio takes its width from it', (t) async {
     // A ratio told a tight height: 50 tall is 100 wide, inside the room.
-    await t.pumpWidget(Directionality(
-      textDirection: TextDirection.ltr,
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: SizedBox(
-          width: 400,
-          height: 50,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ShrinkWidth(key: _box, roomFactor: 0.5, child: const AspectRatio(aspectRatio: 2, child: SizedBox(width: 120))),
-            ],
+    await t.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 400,
+            height: 50,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ShrinkWidth(
+                  key: _box,
+                  roomFactor: 0.5,
+                  child: const AspectRatio(aspectRatio: 2, child: SizedBox(width: 120)),
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ));
+    );
     expect(t.takeException(), isNull);
     expect(t.getSize(find.byKey(_box)), const Size(100, 50));
   });

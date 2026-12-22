@@ -5,8 +5,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 
-import 'percent_corner.dart';
-
 /// A square border whose sides are `dashed` or `dotted` (css-backgrounds-3
 /// 4.2), which Flutter's [BorderStyle] cannot say.
 ///
@@ -37,12 +35,6 @@ import 'percent_corner.dart';
 /// dashed avatar rings are `1px dashed` circles 20px across: 12 dashes a
 /// 1.917px gap apart.
 ///
-/// CORNERS THAT ARE SHARES OF THE BOX (`border-radius: 50%` on a box the
-/// layout sizes, an ellipse) are [corners], read at the size the box is
-/// painted at in place of the decoration's `borderRadius`, and each side
-/// bends or not by the radii they come to, as above: a dashed ellipse as
-/// wide as the page is a stated size no box has before layout.
-///
 /// It is a [BoxBorder] and not a [Border]: a [BoxDecoration] pulls its
 /// colour in by half of every opaque solid side of a [Border], to keep it
 /// from bleeding past the stroke, and the gaps here would show the page
@@ -55,11 +47,10 @@ class DashedBorder extends BoxBorder {
     this.bottom = BorderSide.none,
     this.left = BorderSide.none,
     this.dotted = false,
-    this.corners,
   });
 
   /// Every side [side].
-  const DashedBorder.fromBorderSide(BorderSide side, {this.dotted = false, this.corners})
+  const DashedBorder.fromBorderSide(BorderSide side, {this.dotted = false})
     : top = side,
       right = side,
       bottom = side,
@@ -72,10 +63,6 @@ class DashedBorder extends BoxBorder {
 
   /// `dotted` rather than `dashed`.
   final bool dotted;
-
-  /// The border box's corners as shares of its size, in place of the
-  /// decoration's `borderRadius`.
-  final PercentCornerBorder? corners;
 
   @override
   EdgeInsetsGeometry get dimensions =>
@@ -91,7 +78,6 @@ class DashedBorder extends BoxBorder {
     bottom: bottom.scale(t),
     left: left.scale(t),
     dotted: dotted,
-    corners: corners,
   );
 
   @override
@@ -105,9 +91,9 @@ class DashedBorder extends BoxBorder {
     double w(BorderSide s) => s.style == BorderStyle.none ? 0 : s.width;
     final (t, r, b, l) = (w(top), w(right), w(bottom), w(left));
     final inner = Rect.fromLTRB(rect.left + l, rect.top + t, rect.right - r, rect.bottom - b);
-    final outer =
-        corners?.outer(rect) ??
-        (borderRadius == null || borderRadius == BorderRadius.zero ? null : borderRadius.toRRect(rect).scaleRadii());
+    final outer = borderRadius == null || borderRadius == BorderRadius.zero
+        ? null
+        : borderRadius.toRRect(rect).scaleRadii();
     if (outer != null) {
       // Each corner less the widths of its two sides, across and down.
       Radius less(Radius o, double across, double down) =>
@@ -172,8 +158,7 @@ class DashedBorder extends BoxBorder {
   }
 
   /// FOUR SIDES ALIKE, SOME BENDING AND SOME NOT (one corner rounded and
-  /// the others square, or shares of the box that leave a radius inside
-  /// some corners and none inside others). Blink clips the whole border to
+  /// the others square). Blink clips the whole border to
   /// the ring between the outer and inner curves, and paints each side by
   /// itself: a side whose inner edge bends [bent] is the whole rounded
   /// rectangle dashed round ([_strokeRound]) clipped to the side's quad --
@@ -435,9 +420,8 @@ class DashedBorder extends BoxBorder {
       other.top == top &&
       other.right == right &&
       other.bottom == bottom &&
-      other.left == left &&
-      other.corners == corners;
+      other.left == left;
 
   @override
-  int get hashCode => Object.hash(top, right, bottom, left, dotted, corners);
+  int get hashCode => Object.hash(top, right, bottom, left, dotted);
 }

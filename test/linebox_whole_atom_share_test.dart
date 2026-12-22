@@ -10,10 +10,7 @@
 // `LineBox` told them. A music store's and a price-table site's padded inline-block
 // buttons on 20px and 24px lines; the lowerer (`lower.dart`, `_wholeLines`)
 // writes those paragraphs as the bare `Text.rich`, and
-// fixtures/inline-block-past-strut-whole is the page. A FRAMED inline box
-// is a box of its own line's reach (`RenderInlineFrame` is its child's
-// height and baseline): a docs site's `<code>` chips, whose line the lowerer forces
-// to the union of the strut and the chip's run (`_frameUnits`). This pins the two
+// fixtures/inline-block-past-strut-whole is the page. This pins the two
 // spellings to the same boxes -- every placeholder, the paragraph and what
 // follows it, laid out and dry -- at widths that wrap the words round the
 // boxes onto one line to five.
@@ -94,11 +91,10 @@ Widget _chip(String key, double size, double lh, double pad, {String text = 'map
 Widget _flexChip(String key, double size, double lh, double pad, {String text = 'map()'}) => Padding(
   key: ValueKey(key),
   padding: EdgeInsets.fromLTRB(4, pad, 4, pad),
-  child: AlignBox(
+  child: Align(
     alignment: Alignment.centerLeft,
     widthFactor: 1,
     heightFactor: 1,
-    overflowHeight: true,
     child: LineBox(
       child: Text(
         text,
@@ -113,57 +109,6 @@ Widget _flexChip(String key, double size, double lh, double pad, {String text = 
     ),
   ),
 );
-
-/// An inline box framed round a run past the strut, as the lowerer writes
-/// it (`frameSpan`): its own line forced to the union of the strut and the
-/// run, [up] over the baseline and [down] under it, which the frame is as
-/// tall as (`RenderInlineFrame`).
-WidgetSpan _framed(String key, double up, double down, String text) {
-  final at = _up4((up - down) / (_asc - _desc));
-  return WidgetSpan(
-    alignment: PlaceholderAlignment.baseline,
-    baseline: TextBaseline.alphabetic,
-    child: InlineFrame(
-      key: ValueKey(key),
-      decoration: const BoxDecoration(color: Color(0xFFE5E7EB)),
-      insets: const EdgeInsets.fromLTRB(4, 2, 4, 2),
-      ascent: 15,
-      descent: 5,
-      child: IntrinsicWidth(
-        child: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: text,
-                style: const TextStyle(
-                  fontFamily: 'Fx',
-                  fontSize: 15,
-                  height: 1,
-                  leadingDistribution: TextLeadingDistribution.even,
-                ),
-              ),
-            ],
-          ),
-          softWrap: false,
-          style: const TextStyle(
-            fontFamily: 'Fx',
-            fontSize: 16,
-            height: 1,
-            leadingDistribution: TextLeadingDistribution.even,
-          ),
-          strutStyle: StrutStyle(
-            fontFamily: 'Fx',
-            fontSize: at,
-            height: (up + down) / at,
-            leading: 0,
-            leadingDistribution: TextLeadingDistribution.even,
-            forceStrutHeight: true,
-          ),
-        ),
-      ),
-    ),
-  );
-}
 
 WidgetSpan _atom(Widget w) =>
     WidgetSpan(child: w, alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic);
@@ -334,24 +279,6 @@ void main() {
           TextSpan(text: ' and Ethereum ', style: run),
           _atom(_chip('b', 12, 18, 6, text: 'BTC')),
           TextSpan(text: ' trade up today on the market', style: run),
-        ],
-        ['a', 'b'],
-      ),
-    ),
-    // a docs site's `<code>` chips: inline boxes framed round a run of a line 20
-    // over 9 in prose of 20 over 8 (`lower.dart`, `_frameUnits`).
-    (
-      'framed runs past the strut',
-      () => _para(
-        'framed runs past the strut',
-        16,
-        28,
-        (run) => [
-          TextSpan(text: 'Call ', style: run),
-          _framed('a', 20, 9, 'map()'),
-          TextSpan(text: ' on the array, then ', style: run),
-          _framed('b', 20, 9, 'reduce()'),
-          TextSpan(text: ' it to one value at the end of the chain', style: run),
         ],
         ['a', 'b'],
       ),

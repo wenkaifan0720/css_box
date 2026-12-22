@@ -1,4 +1,5 @@
-/// A baseline for a box that has none of its own.
+/// The baseline a box stands on the line by, where it is not its first
+/// line's.
 library;
 
 import 'package:flutter/rendering.dart';
@@ -7,112 +8,6 @@ import 'package:flutter/widgets.dart';
 import 'dry.dart';
 import 'inline_flow.dart';
 import 'linebox.dart';
-
-/// A box whose baseline, where nothing inside it has one, is its bottom
-/// edge.
-///
-/// A box that takes part in baseline alignment without a baseline of its
-/// own has one synthesised from its border box, the alphabetic baseline
-/// on the bottom edge (css-align-3 9.1). A flex container's baseline is
-/// its first item's (css-flexbox-1 8.5), so an `inline-flex` icon button
-/// stands on the line by the bottom of its ICON, not of the button: a
-/// 20px icon centred in a 40px pill sits 30 above the baseline and 10
-/// below it. A Flutter box with no text inside answers no baseline at all,
-/// and the paragraph around it stands the whole pill on its bottom edge.
-/// Wrapped around that first item, this answers for it.
-class EdgeBaseline extends SingleChildRenderObjectWidget {
-  const EdgeBaseline({super.key, this.only = false, super.child});
-
-  /// Whether the edge is the ONLY answer: a box under layout containment
-  /// has no baseline of its own at all (css-contain-2 2.2), so what is
-  /// inside it is not asked. Without this the edge is a fallback, for a
-  /// box that simply has nothing to give one.
-  final bool only;
-
-  @override
-  RenderEdgeBaseline createRenderObject(BuildContext context) => RenderEdgeBaseline()..only = only;
-
-  @override
-  void updateRenderObject(BuildContext context, RenderEdgeBaseline renderObject) {
-    renderObject.only = only;
-  }
-}
-
-/// The render object behind [EdgeBaseline].
-class RenderEdgeBaseline extends RenderProxyBox with DryLastBaseline, AsksGuarded, PassesBaseline, KeptUnderHatch {
-  RenderEdgeBaseline([super.child]);
-
-  bool _only = false;
-
-  /// See [EdgeBaseline.only].
-  set only(bool value) {
-    if (_only == value) return;
-    _only = value;
-    markNeedsLayout();
-  }
-
-  @override
-  bool get passes => !_only;
-
-  @override
-  bool get standsOnEdge => true;
-
-  @override
-  double? computeDistanceToActualBaseline(TextBaseline baseline) {
-    final b = _only ? null : super.computeDistanceToActualBaseline(baseline);
-    if (b != null) return b;
-    // NOT `size`. An empty atomic inline stands on its BOTTOM MARGIN EDGE
-    // (CSS 2.1 10.8.1), which is this box's height -- but a paragraph
-    // measuring a placeholder asks for the baseline of every box under it,
-    // and a box may only read its own `size` while ITS parent is the one
-    // laying out. The dry answer is the same number and is always in
-    // scope.
-    return hasSize && (debugDoingThisLayout || debugDoingThisResize)
-        ? size.height
-        : guardedSize(this, () => getDryLayout(constraints)).height;
-  }
-
-  @override
-  double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) =>
-      _dry(constraints, baseline, dryBaselineOf);
-
-  /// An inline-block's baseline is its last line's, and a box with no line
-  /// at all stands on its bottom edge either way (CSS 2.1 10.8.1) -- so
-  /// the last-baseline question reaches the same answer through the same
-  /// fallback.
-  @override
-  double? dryLastBaseline(BoxConstraints constraints, TextBaseline baseline) =>
-      _dry(constraints, baseline, dryLastBaselineOf);
-
-  /// AN EDGE AT NO DEPTH IS NO BASELINE. Asked under a height with no
-  /// bound, a box that fills what it is handed (`height: double.infinity`)
-  /// has its bottom edge at infinity -- and a flex line asks each item's
-  /// baseline so, before it has a depth to hand, to sum the ascents and
-  /// descents its intrinsic depth is (`RenderFlex`, css-flexbox-1 9.4 step
-  /// 8): the line, the `IntrinsicHeight` round it and every box measuring
-  /// them came out unbounded. Without a baseline the box stands at the
-  /// line's start, which is where a box alone on a line stands either way
-  /// (8.3); laid out in the depth the line comes to, it has its edge back.
-  /// A recipe site's pages head with a `min-height: 280px` row aligned
-  /// `baseline` round an empty block of `height: 100%`, and threw "A Stack
-  /// requires bounded constraints" on every recipe route
-  /// (`test/edge_baseline_unbounded_test.dart`). NEGATIVE: under a height
-  /// with a bound, the edge answers as before.
-  double? _dry(
-    BoxConstraints constraints,
-    TextBaseline baseline,
-    double? Function(RenderBox, BoxConstraints, TextBaseline) of,
-  ) {
-    final child = this.child;
-    if (child != null && !_only) {
-      if (of(child, constraints, baseline) case final b?) return b;
-    }
-    final edge = child == null
-        ? constraints.smallest.height
-        : guardedSize(child, () => child.getDryLayout(constraints)).height;
-    return edge.isFinite ? edge : null;
-  }
-}
 
 /// A box on the line by its MIDDLE: `vertical-align: middle`.
 ///
@@ -155,8 +50,8 @@ class RenderMiddleBaseline extends RenderProxyBox with DryLastBaseline, AsksGuar
 
   @override
   double? computeDistanceToActualBaseline(TextBaseline baseline) {
-    // The dry height, as [RenderEdgeBaseline] reads it: a paragraph
-    // measuring a placeholder asks before this box's parent lays it out.
+    // The dry height: a paragraph measuring a placeholder asks before this
+    // box's parent lays it out, when it may not read its own `size` yet.
     final h = hasSize && (debugDoingThisLayout || debugDoingThisResize)
         ? size.height
         : guardedSize(this, () => getDryLayout(constraints)).height;
@@ -277,7 +172,6 @@ class RenderLastBaseline extends RenderProxyBox with AsksGuarded, PassesBaseline
     // it, so the walk read it stale -- the news site's section frames at 360, a
     // paragraph asked before it was laid out.
     final first = box.getDistanceToActualBaseline(baseline);
-    if (box is RenderEdgeBaseline) return first;
     // An inline formatting context knows its own last line.
     if (box is RenderInlineFlow) return box.lastBaseline;
     // A flex container gives one baseline, its first line's, and holds no

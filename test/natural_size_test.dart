@@ -7,14 +7,22 @@ import 'package:flutter_test/flutter_test.dart';
 // will be once it has arrived.
 void main() {
   Future<Size> sizeIn(WidgetTester tester, Widget parent) async {
-    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: Center(child: parent)));
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(child: parent),
+      ),
+    );
     return tester.getSize(find.byKey(const Key('pic')));
   }
 
   const pic = NaturalSize(key: Key('pic'), width: 100, height: 50);
 
   testWidgets('nothing else sizing it, it is its natural size', (tester) async {
-    expect(await sizeIn(tester, const SizedBox(width: 400, height: 400, child: Align(child: pic))), const Size(100, 50));
+    expect(
+      await sizeIn(tester, const SizedBox(width: 400, height: 400, child: Align(child: pic))),
+      const Size(100, 50),
+    );
   });
 
   testWidgets('given its height, its width follows the ratio', (tester) async {
@@ -22,7 +30,11 @@ void main() {
     const one = NaturalSize(key: Key('pic'), width: 1, height: 1);
     final size = await sizeIn(
       tester,
-      const SizedBox(width: 380, height: 180, child: FlexLine(children: [FlexCell(child: one)])),
+      const SizedBox(
+        width: 380,
+        height: 180,
+        child: FlexLine(children: [FlexCell(child: one)]),
+      ),
     );
     expect(size, const Size(180, 180));
   });
@@ -35,7 +47,11 @@ void main() {
     const one = SizedBox(key: Key('pic'), width: 1, height: 1);
     final size = await sizeIn(
       tester,
-      const SizedBox(width: 380, height: 180, child: FlexLine(children: [FlexCell(child: one)])),
+      const SizedBox(
+        width: 380,
+        height: 180,
+        child: FlexLine(children: [FlexCell(child: one)]),
+      ),
     );
     expect(size.width, 1);
   });

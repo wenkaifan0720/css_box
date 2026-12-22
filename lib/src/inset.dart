@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart' show internal;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-import 'baseline.dart' show RenderEdgeBaseline, RenderLastBaseline, RenderMiddleBaseline, RenderTopBaseline;
+import 'baseline.dart' show RenderLastBaseline, RenderMiddleBaseline, RenderTopBaseline;
 import 'dry.dart';
 
 /// [Padding], with the assertion lifted: an inset may be negative, and a
@@ -794,7 +794,6 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
       return _freshWidth(c, h, max: max);
     }
     if (box is RenderLastBaseline ||
-        box is RenderEdgeBaseline ||
         box is RenderMiddleBaseline ||
         box is RenderTopBaseline ||
         _isPassthroughProxy(box)) {
@@ -856,7 +855,6 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
       return c == null ? 0.0 : _freshHeight(c, width, max: true);
     }
     if (box is RenderLastBaseline ||
-        box is RenderEdgeBaseline ||
         box is RenderMiddleBaseline ||
         box is RenderTopBaseline ||
         _isPassthroughProxy(box)) {
@@ -942,7 +940,6 @@ class RenderInset extends RenderShiftedBox with DryLastBaseline, AsksGuarded, Pa
       return _freshDryLayout(c, childC);
     }
     if (box is RenderLastBaseline ||
-        box is RenderEdgeBaseline ||
         box is RenderMiddleBaseline ||
         box is RenderTopBaseline ||
         _isPassthroughProxy(box)) {

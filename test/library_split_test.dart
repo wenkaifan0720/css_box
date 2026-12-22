@@ -1,19 +1,21 @@
 // WHAT A PAGE IMPORTS IS ITS WIDGETS; THE RENDER LAYER IS A LIBRARY OF ITS
 // OWN; AND EACH NAME A LIBRARY GIVES IS ONE IT SHOWS BY NAME.
 // `package:css_box/css_box.dart` shows the widgets, decorations, clippers,
-// enums and value classes of lib/src, and the spans the generator writes
-// (`han`, `edgeSpan`, `indentSpan`); `package:css_box/rendering.dart` the
-// render objects, their parent data and the few protocols render objects
-// share; `package:css_box/bands.dart` the width switches. SHOWN, NOT HIDDEN:
+// enums and value classes a responsive page is made of, and the span the
+// generator writes (`edgeSpan`); `package:css_box/legacy.dart` those of
+// older documents and of a page held to a browser's pixels;
+// `package:css_box/rendering.dart` the render objects behind both, their
+// parent data and the few protocols render objects share;
+// `package:css_box/bands.dart` the width switches. SHOWN, NOT HIDDEN:
 // a public name added to lib/src is no library's until one lists it, or it
 // is marked `@internal` -- a helper the files of lib/src share and nothing
-// outside the package should call (`hanCloses`, the dry questions' guards).
+// outside the package should call (`han`, the dry questions' guards).
 // Hidden by name instead, every helper made public for a sibling file was
 // a page's at once. This test makes each public name of lib/src -- type,
 // extension, function, getter or variable -- one or the other, and keeps
-// the render layer out of the page's library.
+// the render layer out of the page's libraries, and the two of them apart.
 //
-// NEITHER LIBRARY DECLARES ANYTHING: each is export lines only. The
+// NO LIBRARY DECLARES ANYTHING: each is export lines only. The
 // generator reads css_box's names off the declarations in lib/ and
 // lib/src/, so a library that only re-exports changes no name it reads.
 import 'dart:io';
@@ -67,7 +69,7 @@ Map<String, Set<String>?> _shows(String library) => {
         : null,
 };
 
-const _libraries = ['css_box.dart', 'rendering.dart', 'bands.dart', 'runtime.dart'];
+const _libraries = ['css_box.dart', 'legacy.dart', 'rendering.dart', 'bands.dart', 'runtime.dart'];
 
 bool _renderLayer(String name) => name.startsWith('Render') || name.endsWith('ParentData');
 
@@ -78,7 +80,7 @@ void main() {
   ]..sort();
   final declared = {for (final f in sources) f: _declared(f)};
   final shows = {for (final l in _libraries) l: _shows(l)};
-  final page = shows['css_box.dart']!, render = shows['rendering.dart']!;
+  final page = shows['css_box.dart']!, legacy = shows['legacy.dart']!, render = shows['rendering.dart']!;
 
   /// The libraries that show [name] of [file].
   List<String> shownBy(String file, String name) => [
@@ -115,8 +117,8 @@ void main() {
     }
   });
 
-  test('the page library shows no render object or parent data, and nothing the rendering library shows', () {
-    for (final MapEntry(key: file, value: names) in page.entries) {
+  test('a widget library shows no render object or parent data, and nothing the rendering library shows', () {
+    for (final MapEntry(key: file, value: names) in [...page.entries, ...legacy.entries]) {
       for (final n in names!) {
         expect(_renderLayer(n), isFalse, reason: '$n of $file');
         expect(render[file] ?? const <String>{}, isNot(contains(n)), reason: '$n of $file');
@@ -132,7 +134,13 @@ void main() {
     }
   });
 
-  test('neither library declares a name of its own', () {
+  test('no name is both the page library\'s and the legacy library\'s', () {
+    for (final MapEntry(key: file, value: names) in legacy.entries) {
+      expect(names!.intersection(page[file] ?? const {}), isEmpty, reason: file);
+    }
+  });
+
+  test('no library declares a name of its own', () {
     for (final l in _libraries) {
       expect(_declared(l), isEmpty, reason: l);
     }
@@ -140,25 +148,23 @@ void main() {
 
   test('the parser reads every kind of top-level name', () {
     // One of each, as lib/src declares them: a class, a mixin, an
-    // extension, a typedef of a record, a generic function, a function
-    // returning a record, a function of a nullable type.
+    // extension, a generic function, a function returning a span, a function
+    // of a nullable type.
     expect(declared['src/linebox.dart'], containsPair('LineBox', false));
     expect(declared['src/dry.dart'], containsPair('KeptUnderHatch', true));
     expect(declared['src/bands.dart'], containsPair('WidthBands', false));
-    expect(declared['src/linebox.dart'], containsPair('GrownLine', false));
     expect(declared['src/dry.dart'], containsPair('guardedSize', true));
     expect(declared['src/edge_span.dart'], containsPair('edgeSpan', false));
     expect(declared['src/dry.dart'], containsPair('dryBaselineOf', false));
     expect(declared['src/dry.dart'], containsPair('lastNotAboveFirst', true));
   });
 
-  test('NEGATIVE: a widget and the spans the generator writes are the page\'s; a shared helper is no library\'s', () {
+  test('NEGATIVE: a widget and the span the generator writes are the page\'s; a shared helper is no library\'s', () {
     expect(page['src/linebox.dart'], contains('LineBox'));
     expect(page['src/tracks.dart'], contains('Tracks'));
-    expect(page['src/press_where_drawn.dart'], contains('PressWhereDrawn'));
-    expect(page['src/han.dart'], contains('han'));
-    expect(page['src/edge_span.dart'], containsAll(['edgeSpan', 'indentSpan']));
-    expect(shownBy('src/han.dart', 'hanCloses'), isEmpty);
-    expect(declared['src/han.dart'], containsPair('hanCloses', true));
+    expect(page['src/edge_span.dart'], contains('edgeSpan'));
+    expect(legacy['src/float_flow.dart'], contains('FloatFlow'));
+    expect(shownBy('src/han.dart', 'han'), isEmpty);
+    expect(declared['src/han.dart'], containsPair('han', true));
   });
 }

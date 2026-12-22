@@ -88,15 +88,4 @@ void main() {
     // own width, under the widest word.
     expect(await _same(t, (c) => IntrinsicHeight(child: unbounded(c)), _words, 50), isFalse);
   });
-
-  testWidgets('balanced and pretty lines hand the line box the room they are handed', (t) async {
-    for (final box in <Widget Function(Widget)>[(c) => Pretty(child: c), (c) => Balance(child: c)]) {
-      for (final w in const [112.0, 130.0, 200.0, 420.0]) {
-        expect(await _same(t, box, _words, w), isTrue, reason: '$w');
-      }
-      // NEGATIVE: under the widest word the line box keeps it whole and the
-      // `Text` breaks it.
-      expect(await _same(t, box, _words, 70), isFalse);
-    }
-  });
 }

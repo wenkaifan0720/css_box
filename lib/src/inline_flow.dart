@@ -10,12 +10,10 @@ import 'dart:typed_data';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-import 'balance.dart';
 import 'dry.dart';
 import 'face_metrics.dart';
 import 'han.dart';
 import 'paint_order.dart';
-import 'pretty.dart';
 
 // ------------------------------------------------------------------ values
 
@@ -364,27 +362,6 @@ class InlineAtom extends InlineNode {
   final double opacity;
 }
 
-/// A box taken OUT of the flow where it stood on a line (CSS 2.1 9.3.1):
-/// the POINT it came out at, which is its static position across, at the
-/// line's top down (10.3.7, 10.6.4) -- the place no one but the lines
-/// knows. [child], a `SpotMark` as a rule, is laid out at no size there,
-/// and a `SpotShift` moves the box to it.
-///
-/// It takes no room, and is no soft wrap opportunity (css-text-3 5.1: an
-/// out-of-flow box introduces none): a break before it is taken after it,
-/// so a point that ends a line stays on that line, at the end of its words
-/// -- the spaces before it hang (4.1.3), and spaces on its two sides are
-/// one. Chrome's `top: 0` box after `messages are ` in a span the line
-/// breaks after is at the end of `are`, where the span's first piece ends
-/// too (`fixtures/inline-flow-placed` n1). It is no content: a line of
-/// nothing but points is no line (CSS 2.1 9.4.2), and a point in a flow of
-/// nothing is where the line would have started.
-class InlineMark extends InlineNode {
-  const InlineMark({required this.child});
-
-  final Widget child;
-}
-
 // ------------------------------------------------------------------ widget
 
 /// A block's lines: one CSS inline formatting context (CSS 2.1 9.4.2, 10.8;
@@ -583,8 +560,8 @@ List<InlineBox> _placedOf(List<InlineNode> nodes) {
   return out;
 }
 
-/// The atomic inlines, and the points of [InlineMark]s as atoms of no
-/// size, in tree order: each one's child is a child of the flow.
+/// The atomic inlines, in tree order: each one's child is a child of the
+/// flow.
 List<InlineAtom> _atomsOf(List<InlineNode> nodes) {
   final out = <InlineAtom>[];
   void walk(List<InlineNode> ns) {
@@ -592,8 +569,6 @@ List<InlineAtom> _atomsOf(List<InlineNode> nodes) {
       switch (n) {
         case InlineAtom():
           out.add(n);
-        case InlineMark():
-          out.add(InlineAtom(child: n.child, ownBaseline: false));
         case InlineBox():
           walk(n.children);
         case InlineText() || InlineBreak():
@@ -706,9 +681,7 @@ class _Box {
   EdgeInsets margin = EdgeInsets.zero;
 }
 
-/// [mark] is an [InlineMark]'s point: an atom of no size and no content
-/// (see [_Flattener._walk]).
-enum _Kind { word, space, open, close, atomic, br, mark }
+enum _Kind { word, space, open, close, atomic, br }
 
 class _Item {
   _Item(
@@ -918,13 +891,6 @@ class _Flattener {
           atoms.add(n);
           items.add(_Item(_Kind.atomic, 0, box, atom: atoms.length - 1));
           _sawContent = true;
-        case InlineMark():
-          // The break opportunity before the point is taken after it: the
-          // point stays on the line it follows (see [InlineMark]).
-          atoms.add(InlineAtom(child: n.child, ownBaseline: false));
-          final before = items.isEmpty ? null : items.last;
-          if (before != null && before.breakAfter) items[items.length - 1] = before.copy(breakAfter: false);
-          items.add(_Item(_Kind.mark, 0, box, atom: atoms.length - 1, breakAfter: before?.breakAfter ?? false));
         case InlineBox():
           final b = _Box(
             boxes.length,
@@ -1022,8 +988,7 @@ class _Flattener {
     if (!_sawContent) return;
     for (var i = items.length - 1; i >= 0; i--) {
       final k = items[i].kind;
-      // A point is no content either: spaces on its two sides are one.
-      if (k == _Kind.open || k == _Kind.close || k == _Kind.mark) continue;
+      if (k == _Kind.open || k == _Kind.close) continue;
       if (k == _Kind.space && items[i].collapsible) return;
       break;
     }
@@ -1255,8 +1220,7 @@ class _Flattener {
       if (a.kind != _Kind.atomic || a.breakAfter) continue;
       if (!a.box.whiteSpace.wraps) continue;
       var j = i + 1;
-      while (j < items.length &&
-          (items[j].kind == _Kind.open || items[j].kind == _Kind.close || items[j].kind == _Kind.mark)) {
+      while (j < items.length && (items[j].kind == _Kind.open || items[j].kind == _Kind.close)) {
         j++;
       }
       if (j < items.length && items[j].kind == _Kind.atomic) items[i] = a.copy(breakAfter: true);
@@ -1616,10 +1580,7 @@ List<_Line> _break(
       if (p.item.kind == _Kind.space && p.item.collapsible) {
         line.placed.removeAt(i);
         dropped = true;
-      } else if (p.item.kind == _Kind.close ||
-          p.item.kind == _Kind.open ||
-          p.item.kind == _Kind.br ||
-          p.item.kind == _Kind.mark) {
+      } else if (p.item.kind == _Kind.close || p.item.kind == _Kind.open || p.item.kind == _Kind.br) {
         continue;
       } else {
         break;
@@ -1630,7 +1591,7 @@ List<_Line> _break(
     var hung = 0.0;
     for (var i = line.placed.length - 1; i >= 0; i--) {
       final it = line.placed[i].item;
-      if (it.kind == _Kind.close || it.kind == _Kind.open || it.kind == _Kind.br || it.kind == _Kind.mark) continue;
+      if (it.kind == _Kind.close || it.kind == _Kind.open || it.kind == _Kind.br) continue;
       if (it.kind != _Kind.space || it.box.whiteSpace != WhiteSpace.preWrap) break;
       hung += it.width;
     }
@@ -1768,9 +1729,7 @@ List<_Line> _break(
     }
     if (it.kind == _Kind.space &&
         it.collapsible &&
-        line.placed.every(
-          (p) => p.item.kind == _Kind.open || p.item.kind == _Kind.close || p.item.kind == _Kind.mark,
-        )) {
+        line.placed.every((p) => p.item.kind == _Kind.open || p.item.kind == _Kind.close)) {
       continue; // a collapsible space that starts a line
     }
     if (it.kind == _Kind.open || it.kind == _Kind.close) {
@@ -1796,12 +1755,10 @@ List<_Line> _break(
     final hangs = it.kind == _Kind.space && (it.collapsible || it.box.whiteSpace == WhiteSpace.preWrap);
     // On breaks chosen beforehand ([cuts]) every item fits where it is.
     final cutting = cuts?.at(i) ?? false;
-    // A point takes no room, and stays on the line it follows.
     var fits =
         cutting ||
         !wraps ||
         hangs ||
-        it.kind == _Kind.mark ||
         fitWith(line, it) <= avail() + slack ||
         line.placed.every(
           (p) =>
@@ -1996,8 +1953,6 @@ Map<_Box, _Extent> _unitedExtents(_Line line, _Box root, List<InlineAtom> atoms,
         frames.add((it.box, it.box.font._leaded));
       case _Kind.close:
         close();
-      case _Kind.mark:
-        break;
       case _Kind.word:
       case _Kind.space:
       case _Kind.br:
@@ -2019,9 +1974,8 @@ Map<_Box, _Extent> _unitedExtents(_Line line, _Box root, List<InlineAtom> atoms,
 /// atomic gets its shift, the line box is the extent of the strut and of
 /// everything aligned, and `top`/`bottom` boxes are placed after.
 void _settle(_Line line, _Box root, List<InlineAtom> atoms, List<_AtomFact> facts) {
-  // A line box of nothing but empty inline boxes is no line box (9.4.2),
-  // nor one of nothing but the points out-of-flow boxes left on it.
-  if (!line.placed.any((p) => p.item.kind != _Kind.open && p.item.kind != _Kind.close && p.item.kind != _Kind.mark)) {
+  // A line box of nothing but empty inline boxes is no line box (9.4.2).
+  if (!line.placed.any((p) => p.item.kind != _Kind.open && p.item.kind != _Kind.close)) {
     line.above = 0;
     line.below = 0;
     return;
@@ -2145,9 +2099,6 @@ void _settle(_Line line, _Box root, List<InlineAtom> atoms, List<_AtomFact> fact
       case _Kind.br:
         final ext = it.box.font._leaded;
         grow(null, ext.above + shiftStack.last, ext.below - shiftStack.last);
-      // A point takes no part in the line's height.
-      case _Kind.mark:
-        break;
     }
   }
   // Line-relative boxes: the line grows to fit them (10.8.1).
@@ -2954,7 +2905,7 @@ class RenderInlineFlow extends RenderBox
     final own = Set<_Item>.identity()..addAll(items);
     final forced = items.any((it) => it.kind == _Kind.br);
     if (!forced) {
-      if (_textWrap == TextWrapStyle.balance && n > RenderBalance.maxLines) return null;
+      if (_textWrap == TextWrapStyle.balance && n > _balancedLines) return null;
       if (_overflows(greedy, width, own)) return null;
       final scored = _scored(items, width, greedy, rootStyle.fontSize ?? 14);
       if (scored != null) return _Cuts(scored, [(0, items.length - 1)]);
@@ -2978,7 +2929,7 @@ class RenderInlineFlow extends RenderBox
       final start = from;
       from = to + 1;
       if (lines.length < 2 || _overflows(lines, width, own, first: opens ? 0 : 1)) continue;
-      if (_textWrap == TextWrapStyle.balance && (!opens || lines.length > RenderBalance.maxLines)) continue;
+      if (_textWrap == TextWrapStyle.balance && (!opens || lines.length > _balancedLines)) continue;
       // The paragraph's items, less the forced break that ends it.
       final scored = _scored(
         items,
@@ -3051,6 +3002,10 @@ class RenderInlineFlow extends RenderBox
     return false;
   }
 
+  /// Blink balances a paragraph of at most this many lines, and re-breaks
+  /// this many at the end of a pretty one.
+  static const _balancedLines = 6, _prettyLines = 4;
+
   /// Balanced lines where [_scored] finds none: Blink's
   /// `ParagraphLineBreaker::AttemptParagraphBalancing`, ported as it is.
   /// The narrowest width, bisected to a pixel in LayoutUnits from four
@@ -3076,7 +3031,7 @@ class RenderInlineFlow extends RenderBox
       }
       final perLine = (lu(width) / 64 / space).floor();
       if (perLine <= 0) return null;
-      if ((chars + perLine - 1) ~/ perLine > RenderBalance.maxLines * 2) return null;
+      if ((chars + perLine - 1) ~/ perLine > _balancedLines * 2) return null;
     }
     var sum = 0;
     for (final l in greedy) {
@@ -3145,7 +3100,7 @@ class RenderInlineFlow extends RenderBox
       // `gpepf` (44.65625) last in 134px (a third 44.65625, not 44.667)
       // as it is (probe_bal/sweep6.py Inter 94, c110).
       if (!(_ceil64(last.content) < (lastRoom * 64 / 3).floorToDouble() / 64) || breaksInside) return null;
-      lines = math.min(RenderPretty.tail, n);
+      lines = math.min(_prettyLines, n);
     }
     if (lines < n || !opens) {
       // The window starts where its first line does, past end edges (and
@@ -3183,8 +3138,7 @@ class RenderInlineFlow extends RenderBox
       }
     }
     x[items.length] = w;
-    bool opaque(_Item it) =>
-        it.kind == _Kind.open || it.kind == _Kind.close || it.kind == _Kind.space || it.kind == _Kind.mark;
+    bool opaque(_Item it) => it.kind == _Kind.open || it.kind == _Kind.close || it.kind == _Kind.space;
     double ifBreak(int i) {
       var e = i;
       while (e >= 0 && opaque(items[e])) {
@@ -3217,7 +3171,7 @@ class RenderInlineFlow extends RenderBox
     final ends = Set<_Item>.identity();
     for (final l in greedy.take(greedy.length - 1)) {
       final last = l.placed.lastWhere(
-        (p) => p.item.kind != _Kind.open && p.item.kind != _Kind.close && p.item.kind != _Kind.mark,
+        (p) => p.item.kind != _Kind.open && p.item.kind != _Kind.close,
         orElse: () => _Placed(items[from]),
       );
       ends.add(last.item);
@@ -3229,8 +3183,7 @@ class RenderInlineFlow extends RenderBox
       // break after it, where the greedy lines hang the run whole.
       if (items[i].kind == _Kind.space) {
         var k = i + 1;
-        while (k < items.length &&
-            (items[k].kind == _Kind.open || items[k].kind == _Kind.close || items[k].kind == _Kind.mark)) {
+        while (k < items.length && (items[k].kind == _Kind.open || items[k].kind == _Kind.close)) {
           k++;
         }
         if (k < items.length && items[k].kind == _Kind.space) continue;
@@ -3250,8 +3203,7 @@ class RenderInlineFlow extends RenderBox
     var last = ifBreak(stop - 1);
     if (end != null) {
       var k = stop - 1;
-      while (k >= start &&
-          (items[k].kind == _Kind.open || items[k].kind == _Kind.close || items[k].kind == _Kind.mark)) {
+      while (k >= start && (items[k].kind == _Kind.open || items[k].kind == _Kind.close)) {
         k--;
       }
       var j = k;
@@ -3487,9 +3439,6 @@ class RenderInlineFlow extends RenderBox
             lineOps.add((order[p]!, _AtomOp(it.atom, it.box)));
             lineAtoms.add((x, x + it.width, it.atom));
             x += it.width;
-          // A point at the line's top, where it came out: nothing painted.
-          case _Kind.mark:
-            atomAt[it.atom] = Offset(x, l.y);
           case _Kind.br:
           case _Kind.open:
           case _Kind.close:
@@ -3806,20 +3755,13 @@ class RenderInlineFlow extends RenderBox
       for (final op in laid.ops)
         if (op case _AtomOp(:final atom, :final box)) atom: box.shift,
     };
-    // A POINT ON NO LINE -- a flow of nothing is no line (CSS 2.1 9.4.2)
-    // -- is where the line would have started, at the flow's top, as what
-    // is placed against a box on no line is (below).
-    final points = {
-      for (final it in _flat.items)
-        if (it.kind == _Kind.mark) it.atom,
-    };
     var kid = firstChild;
     var i = 0;
     while (kid != null && i < laid.atomAt.length) {
       final data = kid.parentData! as InlineFlowParentData;
       final at = laid.atomAt[i];
       data
-        ..offset = at ?? (points.contains(i) ? Offset(_lineStart, 0) : Offset.zero)
+        ..offset = at ?? Offset.zero
         ..shift = shifts[i] ?? Offset.zero
         ..shown = at != null && !laid.hidden.contains(i);
       kid = childAfter(kid);
@@ -4234,7 +4176,7 @@ class RenderInlineFlow extends RenderBox
             b.write('\n');
           case InlineBox():
             walk(n.children);
-          case InlineAtom() || InlineMark():
+          case InlineAtom():
             break;
         }
       }

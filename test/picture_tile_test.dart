@@ -313,20 +313,30 @@ void main() {
   // `background-clip` names: a picture covering a padding box shows under a
   // transparent border too (background-size-cover-002).
   group('inset: the tile laid in an area inside the box', () {
-    RenderPictureTile inset(EdgeInsets e, {double? width = 4, double? height = 4, double x = 0, double y = 0, double? widthFactor, double? heightFactor}) =>
-        RenderPictureTile(
-          width: width,
-          height: height,
-          x: x,
-          y: y,
-          widthFactor: widthFactor,
-          heightFactor: heightFactor,
-          inset: e,
-          devicePixelRatio: 1,
-        );
+    RenderPictureTile inset(
+      EdgeInsets e, {
+      double? width = 4,
+      double? height = 4,
+      double x = 0,
+      double y = 0,
+      double? widthFactor,
+      double? heightFactor,
+    }) => RenderPictureTile(
+      width: width,
+      height: height,
+      x: x,
+      y: y,
+      widthFactor: widthFactor,
+      heightFactor: heightFactor,
+      inset: e,
+      devicePixelRatio: 1,
+    );
 
     test('placed from the area\'s corner', () {
-      expect(inset(const EdgeInsets.only(left: 10, top: 5)).tileOf(const Size(100, 50)), const Rect.fromLTWH(10, 5, 4, 4));
+      expect(
+        inset(const EdgeInsets.only(left: 10, top: 5)).tileOf(const Size(100, 50)),
+        const Rect.fromLTWH(10, 5, 4, 4),
+      );
     });
 
     test('a position share is of the room the area leaves, not the box', () {
@@ -335,7 +345,13 @@ void main() {
     });
 
     test('a size share is of the area', () {
-      final t = inset(const EdgeInsets.fromLTRB(10, 5, 20, 15), width: null, height: null, widthFactor: 1, heightFactor: 1);
+      final t = inset(
+        const EdgeInsets.fromLTRB(10, 5, 20, 15),
+        width: null,
+        height: null,
+        widthFactor: 1,
+        heightFactor: 1,
+      );
       expect(t.tileOf(const Size(100, 50)), const Rect.fromLTWH(10, 5, 70, 30));
     });
 
@@ -392,7 +408,13 @@ void main() {
       // 8192 wide: rasterised at 4096 and drawn twice as wide, filtered.
       await tester.pumpWidget(
         _page(
-          const PictureTile(width: 8192, height: 8, repeatX: false, repeatY: false, child: ColoredBox(color: Color(0xFF00FF00))),
+          const PictureTile(
+            width: 8192,
+            height: 8,
+            repeatX: false,
+            repeatY: false,
+            child: ColoredBox(color: Color(0xFF00FF00)),
+          ),
         ),
       );
       // Green with no red, at the tile's left edge as inside it.
@@ -405,7 +427,13 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         _page(
-          const PictureTile(width: 8192, height: 4, repeatX: false, repeatY: false, child: ColoredBox(color: Color(0xFF00FF00))),
+          const PictureTile(
+            width: 8192,
+            height: 4,
+            repeatX: false,
+            repeatY: false,
+            child: ColoredBox(color: Color(0xFF00FF00)),
+          ),
         ),
       );
       // Rows 0..3 are the tile; rows 4..7 the white page under the box.

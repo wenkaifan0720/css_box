@@ -13,7 +13,7 @@
 // flow hosted through 20px of padding a side, whose width the share is of.
 // NEGATIVE: a flow working its own width out counts the share as nothing
 // (css-sizing-3 5.2.1) and resolves it against the width that comes out.
-import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

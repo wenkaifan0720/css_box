@@ -9,7 +9,11 @@ import 'package:css_box/css_box.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Widget cell(int column, double width) => TableSlot(row: 0, column: column, child: SizedBox(width: width, height: 10));
+Widget cell(int column, double width) => TableSlot(
+  row: 0,
+  column: column,
+  child: SizedBox(width: width, height: 10),
+);
 
 Future<Size> lay(WidgetTester tester, double room, {required bool spill, double a = 150, double b = 150}) async {
   const key = ValueKey('table');

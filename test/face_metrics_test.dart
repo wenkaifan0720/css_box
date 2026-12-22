@@ -31,7 +31,10 @@ void main() {
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
-        child: Align(alignment: Alignment.topLeft, child: SizedBox(width: 200, child: box)),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(width: 200, child: box),
+        ),
       ),
     );
     return tester.getSize(find.byType(LineBox));
@@ -45,7 +48,14 @@ void main() {
   testWidgets('a LineBox with a face lays out as the one with its ascent', (tester) async {
     const style = TextStyle(fontSize: 22, height: 1.4, leadingDistribution: TextLeadingDistribution.even);
     const text = 'Hover colour transition over two lines at least';
-    final a = await pump(tester, const LineBox(lineHeight: 30.8, face: sf, child: Text(text, style: style)));
+    final a = await pump(
+      tester,
+      const LineBox(
+        lineHeight: 30.8,
+        face: sf,
+        child: Text(text, style: style),
+      ),
+    );
     final aBaseline = baseline(tester);
     final b = await pump(tester, const LineBox(lineHeight: 30.8, ascent: 23, child: Text(text, style: style)));
     final bBaseline = baseline(tester);

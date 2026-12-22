@@ -8,14 +8,19 @@ Future<double> _width(WidgetTester tester, Tracks tracks) async {
   await tester.pumpWidget(
     Directionality(
       textDirection: TextDirection.ltr,
-      child: Align(alignment: Alignment.topLeft, child: IntrinsicWidth(child: tracks)),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: IntrinsicWidth(child: tracks),
+      ),
     ),
   );
   return tester.getSize(find.byType(Tracks)).width;
 }
 
 void main() {
-  const fill = [TrackSize.fill([TrackSize.fixed(50)])];
+  const fill = [
+    TrackSize.fill([TrackSize.fixed(50)]),
+  ];
 
   testWidgets('a min-width of 60 repeats a 50px track twice: 100 wide', (tester) async {
     expect(await _width(tester, const Tracks(columns: fill, minWidth: 60)), 100);

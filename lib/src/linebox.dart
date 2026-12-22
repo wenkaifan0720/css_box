@@ -5,13 +5,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'dry.dart';
 import 'face_metrics.dart';
-import 'indent.dart';
 
 /// The room a paragraph's lines are broken in.
 ///
@@ -55,7 +53,6 @@ class LineBox extends SingleChildRenderObjectWidget {
     this.height,
     this.ascent,
     this.face,
-    this.grown,
     super.child,
   }) : assert(!anywhere || !keepWords, 'a word that breaks anywhere is not kept whole'),
        assert(lineHeight == null || height == null, 'a line height is a length or a number, not both');
@@ -100,26 +97,6 @@ class LineBox extends SingleChildRenderObjectWidget {
   /// ([FaceMetrics.baselineIn]). Only with a [lineHeight].
   final FaceMetrics? face;
 
-  /// The line a run in one of the [GrownLine]'s `styles` stands on, where the
-  /// strut alone sets every other line at [lineHeight] over [ascent]: the
-  /// runs reach past the strut, and a line box is the larger reach of the
-  /// strut's and the runs' over the baseline and under it (CSS 2.1 10.8) --
-  /// on the lines those runs are on, and nowhere else.
-  ///
-  /// A sans headline that ends in a serif standfirst, at `line-height:
-  /// 1.3` on a 16px block: the serif reaches a pixel further under the
-  /// baseline than the strut, so the lines holding it are 21.8 and the
-  /// lines of headline alone 20.8. Told 21.8 for every line, a news site's
-  /// story cards each stood a pixel taller than Chrome draws them.
-  ///
-  /// A run is IN a style where it is set as the style says as far as a
-  /// line's height goes -- face, size, weight, slant, variations and its
-  /// own line height -- whatever its paint: a link's colour is not a line.
-  /// Where the lines cannot be read one by one -- a box on a line, a child
-  /// with a layer of its own, no line or every line holding such a run --
-  /// every line is the grown one.
-  final GrownLine? grown;
-
   @override
   RenderLineBox createRenderObject(BuildContext context) => RenderLineBox(
     keepWords: keepWords,
@@ -129,7 +106,6 @@ class LineBox extends SingleChildRenderObjectWidget {
     height: height,
     ascent: ascent,
     face: face,
-    grown: grown,
   );
 
   @override
@@ -141,17 +117,9 @@ class LineBox extends SingleChildRenderObjectWidget {
       ..lineHeight = lineHeight
       ..height = height
       ..ascent = ascent
-      ..face = face
-      ..grown = grown;
+      ..face = face;
   }
 }
-
-/// The line box of a line a run in one of `styles` stands on: `lineHeight`
-/// tall, `ascent` of it over the baseline ([LineBox.grown]).
-typedef GrownLine = ({List<TextStyle> styles, double lineHeight, double ascent});
-
-/// A paragraph's lines read each at its own height ([RenderLineBox._grownRead]).
-typedef _Lines = ({double height, double drop, double below, List<double> moves, List<double> tops});
 
 /// The render object behind [LineBox].
 class RenderLineBox extends RenderProxyBox
@@ -164,7 +132,6 @@ class RenderLineBox extends RenderProxyBox
     double? height,
     double? ascent,
     FaceMetrics? face,
-    GrownLine? grown,
     RenderBox? child,
   }) : _keepWords = keepWords,
        _reverseLines = reverseLines,
@@ -174,7 +141,6 @@ class RenderLineBox extends RenderProxyBox
        _height = height,
        _ascent = ascent,
        _face = face,
-       _grown = grown,
        super(child);
 
   bool get reverseLines => _reverseLines;
@@ -329,27 +295,6 @@ class RenderLineBox extends RenderProxyBox
     return f.baselineIn(line, fontSize);
   }
 
-  /// See [LineBox.grown].
-  GrownLine? get grown => _grown;
-  GrownLine? _grown;
-  set grown(GrownLine? v) {
-    final g = _grown;
-    if (v == null
-        ? g == null
-        : g != null && v.lineHeight == g.lineHeight && v.ascent == g.ascent && listEquals(v.styles, g.styles)) {
-      return;
-    }
-    _grown = v;
-    markNeedsLayout();
-  }
-
-  /// The line every line is told where the lines are not read one by one
-  /// ([_grownRead]): the grown one where there is one, as the union of
-  /// the strut and the runs reaching past it is on whichever line they
-  /// are on.
-  double? get _told => _grown == null ? _line : _onGrid(_grown!.lineHeight);
-  double? get _toldAscent => _grown == null ? _strutAscent : _grown!.ascent;
-
   /// The box a child [height] tall with its first baseline at [baseline]
   /// stands in, and how far down in it the child sits.
   ///
@@ -374,11 +319,11 @@ class RenderLineBox extends RenderProxyBox
   /// Whole lines are counted instead: a paragraph of [n] lines is n times
   /// the height CSS gives one, and only its FIRST baseline moves.
   (double, double) _box(double height, double? baseline) {
-    final lh = _told;
+    final lh = _line;
     if (lh == null) return (height, 0);
     final skia = lh.roundToDouble();
     if (skia <= 0) return (height, 0);
-    final a = _toldAscent;
+    final a = _strutAscent;
     final drop = a == null || baseline == null || a <= baseline ? 0.0 : a - baseline;
     if (_plainLines(height, lh) case (final n, _)) {
       // Skia rounds the strut to the NEAREST pixel, so a plain line's
@@ -482,7 +427,7 @@ class RenderLineBox extends RenderProxyBox
   /// inline-block-link-row's 13px list came out 21 where Chrome's is 20.5.
   (double, double, double, double)? _dryExact(BoxConstraints constraints) {
     final child = this.child;
-    if (_told == null || _toldAscent == null || child is! RenderParagraph || child.childCount == 0) return null;
+    if (_line == null || _strutAscent == null || child is! RenderParagraph || child.childCount == 0) return null;
     return onDryPainter<(double, double, double, double)?>(
       child,
       constraints,
@@ -513,7 +458,7 @@ class RenderLineBox extends RenderProxyBox
     double? first,
     double height,
   ) {
-    final lh = _told, a = _toldAscent;
+    final lh = _line, a = _strutAscent;
     if (lh == null || a == null) return null;
     final plain = text.toPlainText(includeSemanticsLabels: false);
     final all = TextSelection(baseOffset: 0, extentOffset: plain.length);
@@ -659,164 +604,6 @@ class RenderLineBox extends RenderProxyBox
     // pushed a pricing page's 36px price box 1.16px down its 35.84px line.
     final boxesOnly = plain.codeUnits.every((c) => c == 0x200B || c == 0xFFFC);
     return (high, drop >= -0.5 - _slack || boxesOnly ? drop : 0.0, drawn - first, below);
-  }
-
-  /// EACH LINE AT ITS OWN HEIGHT where [grown] says which lines a taller
-  /// run stands on: the lines holding a run in one of its styles are its
-  /// line, every other the strut's ([LineBox.grown]). Skia's lines are read
-  /// off the [boxes] it placed -- each line's `max` boxes span it top to
-  /// bottom, and its `strut` boxes hang the strut's ascent over its
-  /// baseline, the same on every line -- and its [first] baseline; each
-  /// line is moved from where Skia drew its baseline to where CSS stacks
-  /// it, under the lines above at their heights.
-  ///
-  /// The paragraph's height, how far its first baseline moves, how far
-  /// under the first CSS puts the last, and how much further than the
-  /// first each line moves, with the tops of Skia's lines. Null where the
-  /// lines cannot be read so (see [LineBox.grown]), and where every line
-  /// or none holds such a run: those are the grown line or the strut's on
-  /// every line, as told.
-  _Lines? _grownRead(
-    InlineSpan text,
-    List<TextBox> Function(TextSelection at, ui.BoxHeightStyle style) boxes,
-    double? first,
-  ) {
-    final g = _grown, lh = _line, a = _strutAscent;
-    if (g == null || lh == null || a == null || first == null) return null;
-    final plain = text.toPlainText(includeSemanticsLabels: false);
-    // A line with nothing on it -- between two breaks, before the first,
-    // after the last -- has no box to read it by.
-    if (plain.isEmpty ||
-        plain.contains('\uFFFC') ||
-        plain.contains('\n\n') ||
-        plain.startsWith('\n') ||
-        plain.endsWith('\n')) {
-      return null;
-    }
-    final all = TextSelection(baseOffset: 0, extentOffset: plain.length);
-    final lines = <(double, double)>[];
-    for (final b in boxes(all, ui.BoxHeightStyle.max)) {
-      final i = lines.indexWhere((l) => (l.$1 - b.top).abs() <= 0.01);
-      if (i < 0) {
-        lines.add((b.top, b.bottom));
-      } else if (b.bottom > lines[i].$2) {
-        lines[i] = (lines[i].$1, b.bottom);
-      }
-    }
-    lines.sort((x, y) => x.$1.compareTo(y.$1));
-    final n = lines.length;
-    if (n < 2) return null;
-    int lineOf(TextBox b) {
-      final mid = (b.top + b.bottom) / 2;
-      return lines.indexWhere((l) => mid >= l.$1 && mid < l.$2);
-    }
-
-    final strutTop = List<double?>.filled(n, null);
-    for (final b in boxes(all, ui.BoxHeightStyle.strut)) {
-      final k = lineOf(b);
-      if (k < 0) return null;
-      if (strutTop[k] == null) {
-        strutTop[k] = b.top;
-      } else if ((strutTop[k]! - b.top).abs() > 0.01) {
-        return null;
-      }
-    }
-    if (strutTop.contains(null)) return null;
-    final on = List<bool>.filled(n, false);
-    for (final (start, end) in _runsIn(text, g.styles)) {
-      for (final b in boxes(TextSelection(baseOffset: start, extentOffset: end), ui.BoxHeightStyle.max)) {
-        if (b.right - b.left <= 0) continue;
-        final k = lineOf(b);
-        if (k < 0) return null;
-        on[k] = true;
-      }
-    }
-    if (!on.contains(true) || !on.contains(false)) return null;
-    final tall = _onGrid(g.lineHeight)!;
-    final moves = <double>[];
-    var top = 0.0;
-    for (var k = 0; k < n; k++) {
-      moves.add(top + (on[k] ? g.ascent : a) - (first + strutTop[k]! - strutTop[0]!));
-      top += on[k] ? tall : lh;
-    }
-    final last = top - (on[n - 1] ? tall - g.ascent : lh - a);
-    return (
-      height: top,
-      drop: moves[0],
-      below: last - (on[0] ? g.ascent : a),
-      moves: [for (final m in moves) m - moves[0]],
-      // Where one line's cut ends and the next one's begins: halfway
-      // between the bottom of the one's `max` box and the top of the
-      // next's, which Skia's rounding can put either side of it.
-      tops: [for (var k = 0; k < n; k++) k == 0 ? lines[0].$1 : (lines[k - 1].$2 + lines[k].$1) / 2],
-    );
-  }
-
-  /// Where in [text] the runs set in one of [styles] are, as offsets into
-  /// its plain text: each run's style is the styles of the spans round it
-  /// laid over one another, and each of [styles] is laid over the
-  /// paragraph's own, as a span's would be.
-  static List<(int, int)> _runsIn(InlineSpan text, List<TextStyle> styles) {
-    final root = const TextStyle().merge(text.style);
-    final wanted = [for (final s in styles) root.merge(s)];
-    final runs = <(int, int)>[];
-    var at = 0;
-    void walk(InlineSpan span, TextStyle round) {
-      final style = round.merge(span.style);
-      if (span is PlaceholderSpan) {
-        at += 1;
-      } else if (span is TextSpan) {
-        final t = span.text;
-        if (t != null && t.isNotEmpty) {
-          if (wanted.any((w) => _sameLine(style, w))) runs.add((at, at + t.length));
-          at += t.length;
-        }
-        for (final c in span.children ?? const <InlineSpan>[]) {
-          walk(c, style);
-        }
-      }
-    }
-
-    walk(text, const TextStyle());
-    return runs;
-  }
-
-  /// Whether [a] and [b] set a run's line alike: the face, its size, weight,
-  /// slant and variations, and the run's own line height and its split.
-  static bool _sameLine(TextStyle a, TextStyle b) =>
-      a.fontFamily == b.fontFamily &&
-      a.fontSize == b.fontSize &&
-      a.fontWeight == b.fontWeight &&
-      a.fontStyle == b.fontStyle &&
-      a.height == b.height &&
-      a.leadingDistribution == b.leadingDistribution &&
-      listEquals(a.fontVariations, b.fontVariations);
-
-  /// [_grownRead] of the laid-out [child], where it is painted all on its
-  /// own canvas -- each line is painted on its own -- and holds no box.
-  _Lines? _laidGrown(RenderBox child) {
-    if (_grown == null || child is! RenderParagraph || child.childCount > 0 || child.isRepaintBoundary) return null;
-    return _grownRead(
-      child.text,
-      (at, style) => child.getBoxesForSelection(at, boxHeightStyle: style),
-      child.getDistanceToBaseline(TextBaseline.alphabetic, onlyReal: true),
-    );
-  }
-
-  /// [_laidGrown] asked BEFORE layout, on a painter of its own, as
-  /// [_dryExact] is.
-  _Lines? _dryGrown(BoxConstraints constraints) {
-    final child = this.child;
-    if (_grown == null || child is! RenderParagraph || child.childCount > 0 || child.isRepaintBoundary) return null;
-    return onDryPainter<_Lines?>(
-      child,
-      constraints,
-      (painter) => _grownRead(
-        child.text,
-        (at, style) => painter.getBoxesForSelection(at, boxHeightStyle: style),
-        painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
-      ),
-    );
   }
 
   /// How far a half pixel may miss: Skia answers a baseline in float32,
@@ -1361,9 +1148,6 @@ class RenderLineBox extends RenderProxyBox
   /// `IntrinsicHeight`, stood 275px deeper than its cards.
   double _width(double width) => _keepWords && !_anywhere ? math.max(width, _lineFloor(width)) : width;
 
-  /// [_width], for a box above that sets the lines' breaks.
-  double linesWidth(double width) => _asked(() => _width(width));
-
   /// The line box CSS gives a line holding nothing but atomic inlines, as
   /// its height and its baseline, for the questions asked BEFORE layout --
   /// an intrinsic height, a dry layout -- where [_exact] cannot read the
@@ -1404,7 +1188,7 @@ class RenderLineBox extends RenderProxyBox
   /// Null where the line has text on it, does not fit on one line, or
   /// centres a box on it.
   (double, double?)? _boxesOnly(double width) {
-    final lh = _told, a = _toldAscent;
+    final lh = _line, a = _strutAscent;
     final child = this.child;
     if (lh == null || a == null || child is! RenderParagraph || child.childCount == 0) return null;
     final plain = child.text.toPlainText(includeSemanticsLabels: false);
@@ -1453,7 +1237,6 @@ class RenderLineBox extends RenderProxyBox
     () =>
         _boxesOnly(_width(width))?.$1 ??
         _dryExact(BoxConstraints(maxWidth: _width(width)))?.$1 ??
-        _dryGrown(BoxConstraints(maxWidth: _width(width)))?.height ??
         _box(
           _rebroken(width, BoxConstraints(maxWidth: _width(width)))?.height ??
               child?.getMinIntrinsicHeight(_width(width)) ??
@@ -1467,7 +1250,6 @@ class RenderLineBox extends RenderProxyBox
     () =>
         _boxesOnly(_width(width))?.$1 ??
         _dryExact(BoxConstraints(maxWidth: _width(width)))?.$1 ??
-        _dryGrown(BoxConstraints(maxWidth: _width(width)))?.height ??
         _box(
           _rebroken(width, BoxConstraints(maxWidth: _width(width)))?.height ??
               child?.getMaxIntrinsicHeight(_width(width)) ??
@@ -1493,7 +1275,6 @@ class RenderLineBox extends RenderProxyBox
     final high =
         _boxesOnly(room.maxWidth)?.$1 ??
         _dryExact(room)?.$1 ??
-        _dryGrown(room)?.height ??
         _box(
           _rebroken(constraints.maxWidth, room)?.height ?? s.height,
           dryBaselineOf(child, room, TextBaseline.alphabetic),
@@ -1517,9 +1298,6 @@ class RenderLineBox extends RenderProxyBox
     final h = child.getDryLayout(room).height;
     if (!h.isFinite) return b;
     final exact = _dryExact(room);
-    if (exact == null) {
-      if (_dryGrown(room) case final grown?) return b + grown.drop;
-    }
     return b + (exact == null ? _box(h, b).$2 : exact.$2 + exact.$3);
   }
 
@@ -1543,9 +1321,6 @@ class RenderLineBox extends RenderProxyBox
     // [computeDryBaseline] puts it, and the lines CSS stacks under it.
     final exact = _dryExact(room);
     if (exact != null && first != null) return first + exact.$2 + exact.$3 + exact.$4;
-    if (exact == null && first != null) {
-      if (_dryGrown(room) case final grown?) return first + grown.drop + grown.below;
-    }
     return last + (exact?.$2 ?? _box(h, first).$2);
   }
 
@@ -1590,7 +1365,7 @@ class RenderLineBox extends RenderProxyBox
   double get _painted {
     if (child case RenderParagraph(
       text: TextSpan(children: null || []),
-    ) when _offset != 0 && _face != null && _ascent == null && _grown == null) {
+    ) when _offset != 0 && _face != null && _ascent == null) {
       // FaceMetrics places the CSS baseline at an integral offset. Skia
       // paints at floor(nativeBaseline + .5), before translating the line.
       // The difference to that painted baseline is ceil(layoutDrop - .5).
@@ -1635,7 +1410,6 @@ class RenderLineBox extends RenderProxyBox
     if (child.size.width <= width) return 0;
     final (TextDirection? direction, TextAlign? align) = switch (child) {
       RenderParagraph() => (child.textDirection, child.textAlign),
-      RenderIndentedText() => (child.textDirection, child.textAlign),
       _ => (null, null),
     };
     if (direction != TextDirection.rtl) return 0;
@@ -1679,12 +1453,6 @@ class RenderLineBox extends RenderProxyBox
   double _whole = 0;
   double _pitch = 0;
 
-  /// Where the lines are each their own height ([_grownRead]): how much
-  /// further than the first each line is moved, and the top of each as
-  /// Skia drew it, which cuts the paragraph into the lines painted. Its
-  /// hit testing follows: a point is on the line painted under it.
-  List<double>? _moves;
-  List<double>? _tops;
   _Rebroken? _rebrokenLaid;
   (
     (
@@ -1713,7 +1481,7 @@ class RenderLineBox extends RenderProxyBox
     _lines = 0;
     _whole = 0;
     _pitch = 0;
-    final lh = _told;
+    final lh = _line;
     if (lh == null || exact || child.isRepaintBoundary) return;
     var kids = 0;
     child.visitChildren((_) => kids++);
@@ -1737,20 +1505,6 @@ class RenderLineBox extends RenderProxyBox
       final origin = _reverseLines ? at + Offset(0, size.height - rebroken.paintedHeight) : at;
       for (final (band, shift) in rebroken.pieces) {
         context.pushClipRect(false, origin + shift, band, (c, o) => c.paintChild(child, o));
-      }
-      return;
-    }
-    if (_moves case final moves? when !needsCompositing) {
-      final tops = _tops!;
-      final reach = child.size.width + child.size.height + 1e4;
-      for (var k = 0; k < moves.length; k++) {
-        final band = Rect.fromLTRB(
-          -reach,
-          k == 0 ? -reach : tops[k],
-          child.size.width + reach,
-          k == moves.length - 1 ? child.size.height + reach : tops[k + 1],
-        );
-        context.pushClipRect(false, at + Offset(0, moves[k]), band, (c, o) => c.paintChild(child, o));
       }
       return;
     }
@@ -1795,15 +1549,6 @@ class RenderLineBox extends RenderProxyBox
       final index = ((size.height - position.dy + _painted) / (_whole + _pitch)).ceil() - 1;
       line = _lineShift(index.clamp(0, _lines - 1));
     }
-    if (_moves case final moves?) {
-      final y = position.dy - _painted;
-      for (var k = moves.length - 1; k > 0; k--) {
-        if (y - moves[k] >= _tops![k]) {
-          line = moves[k];
-          break;
-        }
-      }
-    }
     return result.addWithPaintOffset(
       offset: Offset(_across, _painted + line),
       position: position,
@@ -1826,8 +1571,6 @@ class RenderLineBox extends RenderProxyBox
       _below = null;
       _across = 0;
       _lines = 0;
-      _moves = null;
-      _tops = null;
       _rebrokenLaid = null;
       return;
     }
@@ -1835,11 +1578,8 @@ class RenderLineBox extends RenderProxyBox
     child.layout(room, parentUsesSize: true);
     final rebroken = _rebroken(constraints.maxWidth, room);
     final exact = _exact(child);
-    final grown = exact == null ? _laidGrown(child) : null;
     final (read, drop) = exact != null
         ? (exact.$1, exact.$2)
-        : grown != null
-        ? (grown.height, grown.drop)
         : _box(
             rebroken?.height ?? child.size.height,
             child.getDistanceToBaseline(TextBaseline.alphabetic, onlyReal: true),
@@ -1857,12 +1597,10 @@ class RenderLineBox extends RenderProxyBox
     final tall = asked != null && (asked - read).abs() <= _floatNoise ? asked : read;
     _offset = drop;
     _drawn = exact?.$3 ?? 0;
-    _below = exact?.$4 ?? grown?.below;
+    _below = exact?.$4;
     size = constraints.constrain(Size(child.size.width, tall));
     _across = _acrossFor(child, size.width);
-    _moves = grown?.moves;
-    _tops = grown?.tops;
-    _readLines(child, exact != null || grown != null);
+    _readLines(child, exact != null);
     _rebrokenLaid = rebroken;
     if (rebroken != null) _lines = 0;
   }
@@ -1893,11 +1631,11 @@ class RenderLineBox extends RenderProxyBox
   /// fits.
   _Rebroken? _rebroken(double width, BoxConstraints room) {
     final child = this.child;
-    if (child is! RenderParagraph || !_keepWords || _anywhere || _grown != null) return null;
+    if (child is! RenderParagraph || !_keepWords || _anywhere) return null;
     if (!width.isFinite || room.maxWidth <= width + _slack) return null;
     if (!child.softWrap || child.maxLines != null || child.overflow == TextOverflow.ellipsis) return null;
     if (child.childCount > 0 || child.textDirection != TextDirection.ltr) return null;
-    final told = _told;
+    final told = _line;
     final key = (
       child.text,
       child.textScaler,

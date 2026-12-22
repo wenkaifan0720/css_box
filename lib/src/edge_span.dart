@@ -42,13 +42,4 @@ InlineSpan edgeSpan(double width, {bool hangs = false}) => hangs
         ],
       );
 
-/// [width] of room `text-indent` takes in front of a block's first line
-/// (css-text-3 8.1): the two no-break spaces [edgeSpan] sets, for the same
-/// two reasons -- they glue the indent to the first word as CSS does, and
-/// the first is untracked because Skia puts half a character's tracking in
-/// front of a line that starts on it. [width] is positive: Skia counts
-/// negative tracking at a line's start as room but draws the first glyph
-/// at the edge all the same, so a hanging line would run off its end.
-InlineSpan indentSpan(double width) => edgeSpan(width);
-
 const double _none = 0.01;

@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:css_box/css_box.dart';
+import 'package:css_box/legacy.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -399,7 +400,10 @@ void main() {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Sticky(top: 0, child: SizedBox(width: 200, height: 60, child: ColoredBox(color: Color(0xFF1E88E5)))),
+                        Sticky(
+                          top: 0,
+                          child: SizedBox(width: 200, height: 60, child: ColoredBox(color: Color(0xFF1E88E5))),
+                        ),
                         SizedBox(width: 200, height: 600, child: ColoredBox(color: Color(0xFF43A047))),
                       ],
                     ),

@@ -65,7 +65,7 @@ class ScrollBox extends StatelessWidget {
     // NO CHROME: the platform's scrollbars and overscroll glow or stretch
     // are not the page's. The stretch is a `Transform` scaled about the
     // view's centre, which reads its own size wherever a box below it is
-    // located -- by a `SpotShift` placing a bar during layout, which
+    // located -- by a box placing a bar during layout, which
     // asserted on every page of an app with a pinned bar. Dragged by what
     // drags the rest of the app ([ScrollConfiguration]).
     final behavior = ScrollConfiguration.of(context).copyWith(scrollbars: false, overscroll: false);
