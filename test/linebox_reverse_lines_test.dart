@@ -6,6 +6,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+// Not `Ahem`: FreeType, on Linux, cuts an em of 1000 units to 9.99998 at
+// 10px, and three of them are 29.99995 across. This one's is exact.
+const _style = TextStyle(fontFamily: 'FlutterTest', fontSize: 10, height: 1);
+
 void main() {
   testWidgets('vertical-lr paints the first sideways line in the leftmost column', (tester) async {
     const key = ValueKey('paragraph');
@@ -20,7 +24,7 @@ void main() {
             child: LineBox(
               lineHeight: 10,
               reverseLines: reverse,
-              child: const Text('AAA\nA', style: TextStyle(fontFamily: 'Ahem', fontSize: 10, height: 1)),
+              child: const Text('AAA\nA', style: _style),
             ),
           ),
         ),
@@ -67,7 +71,7 @@ void main() {
                 TextSpan(text: 'AAA', recognizer: second),
               ],
             ),
-            style: const TextStyle(fontFamily: 'Ahem', fontSize: 10, height: 1),
+            style: _style,
           ),
         ),
       ),
