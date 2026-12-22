@@ -80,4 +80,60 @@ void main() {
     expect(await _widths(tester, 500, [300, 300]), [300, 300]);
     expect(await _widths(tester, 500, [300, 300, null]), [300, 300, 0]);
   });
+
+  testWidgets('fixed table without stated width reports its intrinsic height at the given width', (tester) async {
+    // Inside IntrinsicHeight + Row(crossAxisAlignment: stretch), a fixed table
+    // whose width comes from its parent (e.g. width: 100% under Spill(fill: true))
+    // must measure its intrinsic height using the offered finite width instead
+    // of collapsing every column to 0px and wrapping each word onto many lines.
+    final rowKey = GlobalKey();
+    final tableKey = GlobalKey();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 600,
+            child: IntrinsicHeight(
+              key: rowKey,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: Spill(
+                      axis: Axis.horizontal,
+                      fill: true,
+                      child: TableBox(
+                        key: tableKey,
+                        fixed: true,
+                        children: [
+                          for (var r = 0; r < 4; r++) ...[
+                            TableBand(row: r, rows: 1, height: 26),
+                            for (var c = 0; c < 3; c++)
+                              TableSlot(
+                                row: r,
+                                column: c,
+                                align: TableAlign.middle,
+                                child: const TableShift(
+                                  child: Text('94,285.00', style: TextStyle(fontSize: 13, height: 1.2)),
+                                ),
+                              ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final tableHeight = tester.getSize(find.byKey(tableKey)).height;
+    final rowHeight = tester.getSize(find.byKey(rowKey)).height;
+    expect(tableHeight, closeTo(4 * 26.0, 0.5));
+    expect(rowHeight, closeTo(tableHeight, 0.5));
+  });
 }

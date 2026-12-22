@@ -455,6 +455,24 @@ class RenderTableSlot extends RenderShiftedBox with AsksGuarded, KeptUnderHatch 
     (child.parentData! as BoxParentData).offset = Offset.zero;
     size = Size(w, tall ?? natural);
   }
+
+  /// Hit-test children even outside the slot's laid-out bounds so a pinned
+  /// [Sticky] cell shifted over later rows receives presses where it is drawn.
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (size.contains(position)) {
+      if (hitTestChildren(result, position: position) || hitTestSelf(position)) {
+        result.add(BoxHitTestEntry(this, position));
+        return true;
+      }
+      return false;
+    }
+    if (hitTestChildren(result, position: position)) {
+      result.add(BoxHitTestEntry(this, position));
+      return true;
+    }
+    return false;
+  }
 }
 
 /// The content of a table cell, which the row's alignment moves without
@@ -897,7 +915,8 @@ class RenderTableBox extends RenderBox
   }
 
   @override
-  double computeMinIntrinsicHeight(double width) => _layout(BoxConstraints(maxWidth: width), dry: true).height;
+  double computeMinIntrinsicHeight(double width) =>
+      _layout(BoxConstraints(minWidth: fixed && width.isFinite ? width : 0, maxWidth: width), dry: true).height;
 
   @override
   double computeMaxIntrinsicHeight(double width) => computeMinIntrinsicHeight(width);
