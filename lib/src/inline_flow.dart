@@ -694,6 +694,7 @@ class _Item {
     this.text = '',
     this.breakAfter = false,
     this.collapsible = false,
+    this.softHyphen = false,
     this.kern = 0,
     this.level = 0,
   });
@@ -720,6 +721,11 @@ class _Item {
   /// A collapsible space: it hangs at the end of a line.
   final bool collapsible;
 
+  /// A soft hyphen (U+00AD): zero-width and invisible unless the line breaks
+  /// immediately after it, in which case a visible `-` is materialized at the
+  /// end of the broken line.
+  final bool softHyphen;
+
   /// What kerning against the next item's first character takes off this
   /// item's last glyph: the browser shapes a text node once and breaks the
   /// shaped run.
@@ -741,6 +747,7 @@ class _Item {
     text: text,
     breakAfter: breakAfter ?? this.breakAfter,
     collapsible: collapsible,
+    softHyphen: softHyphen,
     kern: kern ?? this.kern,
     level: level ?? this.level,
   );
@@ -1031,10 +1038,12 @@ class _Flattener {
     for (var i = 0; i < runes.length; i++) {
       final r = runes[i];
       at += r > 0xFFFF ? 2 : 1;
-      if (r == 0x200B) {
-        segs.add(buf.toString());
-        buf.clear();
-        segs.add('​');
+      if (r == 0x200B || r == 0x00AD) {
+        if (buf.isNotEmpty) {
+          segs.add(buf.toString());
+          buf.clear();
+        }
+        segs.add(r == 0x00AD ? '\u00AD' : '\u200B');
         continue;
       }
       buf.writeCharCode(r);
@@ -1061,8 +1070,13 @@ class _Flattener {
     final breaks = box.whiteSpace.wraps;
     for (var i = 0; i < segs.length; i++) {
       final s = segs[i];
-      if (s == '​') {
+      if (s == '\u200B') {
         items.add(_Item(_Kind.space, 0, box, run: run, style: st, breakAfter: breaks));
+        _sawContent = true;
+        continue;
+      }
+      if (s == '\u00AD') {
+        items.add(_Item(_Kind.space, 0, box, run: run, style: st, breakAfter: breaks, softHyphen: true));
         _sawContent = true;
         continue;
       }
@@ -1089,7 +1103,9 @@ class _Flattener {
         _word(t, st, box, run);
         return;
       }
-      items.add(_Item(_Kind.word, m.width(t, st), box, run: run, style: st, text: t));
+      final clean = t.contains('\u00AD') ? t.replaceAll('\u00AD', '') : t;
+      if (clean.isEmpty) return;
+      items.add(_Item(_Kind.word, m.width(clean, st), box, run: run, style: st, text: clean));
       _sawContent = true;
     }
 
@@ -1587,6 +1603,27 @@ List<_Line> _break(
       }
     }
     if (dropped) recompute(line);
+    if (!forced && !last && !dropped) {
+      for (var i = line.placed.length - 1; i >= 0; i--) {
+        final it = line.placed[i].item;
+        if (it.kind == _Kind.close || it.kind == _Kind.open || it.kind == _Kind.br) continue;
+        if (it.softHyphen && it.style != null) {
+          line.placed[i] = _Placed(
+            _Item(
+              _Kind.word,
+              m.width('-', it.style!),
+              it.box,
+              run: it.run,
+              style: it.style,
+              text: '-',
+              level: it.level,
+            ),
+          );
+          recompute(line);
+        }
+        break;
+      }
+    }
     line.endsWithForcedBreak = forced;
     var hung = 0.0;
     for (var i = line.placed.length - 1; i >= 0; i--) {
@@ -1614,6 +1651,18 @@ List<_Line> _break(
     lastBreak = -1;
   }
 
+  void markBreak(_Item it) {
+    if (!it.breakAfter) return;
+    if (!it.softHyphen ||
+        width == 0 ||
+        lastBreak < 0 ||
+        it.style == null ||
+        fitWith(line, _Item(_Kind.word, m.width('-', it.style!), it.box, run: it.run, style: it.style, text: '-')) <=
+            avail() + slack) {
+      lastBreak = line.placed.length - 1;
+    }
+  }
+
   /// Take the line's last word down: everything after the last break
   /// opportunity moves to the next line. False where there is none, or
   /// nothing but box edges after it.
@@ -1634,6 +1683,7 @@ List<_Line> _break(
     for (final p in carry) {
       if (p.item.kind == _Kind.space && p.item.collapsible && !hasContentOn()) continue;
       add(line, _Placed(p.item));
+      markBreak(p.item);
     }
     return true;
   }
@@ -1802,6 +1852,7 @@ List<_Line> _break(
           // Only the spaces that START the new line collapse away.
           if (p.item.kind == _Kind.space && p.item.collapsible && !hasContentOn()) continue;
           add(line, _Placed(p.item));
+          markBreak(p.item);
         }
       } else if (it.kind == _Kind.word &&
           breakAnywhere &&
@@ -1857,7 +1908,7 @@ List<_Line> _break(
       }
     }
     add(line, _Placed(halved ? it.copy(kern: it.kern - (it.style!.fontSize ?? 14) / 2) : it));
-    if (it.breakAfter) lastBreak = line.placed.length - 1;
+    markBreak(it);
     if (cuts != null && cuts.after.contains(i)) flush();
   }
   if (line.placed.isNotEmpty || (lines.isEmpty && hasContent)) flush(last: true);
@@ -2977,7 +3028,7 @@ class RenderInlineFlow extends RenderBox
   /// span (probe_bal/sweep7.py c195, and c27, c77, c191).
   static bool _leadsAfterNowrap(List<_Item> items, int i, Set<_Item> placed, Set<_Item> ends) {
     final it = items[i];
-    if (it.kind != _Kind.space || i + 1 >= items.length || items[i + 1].run != it.run) return false;
+    if (it.kind != _Kind.space || it.softHyphen || i + 1 >= items.length || items[i + 1].run != it.run) return false;
     if (!placed.contains(it) || ends.contains(it)) return false;
     // The style is the last run's that set one: a run of spaces alone
     // returns before it does, so the text before is the last WORD's.
@@ -3140,11 +3191,12 @@ class RenderInlineFlow extends RenderBox
     x[items.length] = w;
     bool opaque(_Item it) => it.kind == _Kind.open || it.kind == _Kind.close || it.kind == _Kind.space;
     double ifBreak(int i) {
+      final hyphen = items[i].softHyphen && items[i].style != null ? _measure.width('-', items[i].style!) : 0.0;
       var e = i;
       while (e >= 0 && opaque(items[e])) {
         e--;
       }
-      return x[e + 1];
+      return x[e + 1] + hyphen;
     }
 
     double noBreak(int i) {
@@ -3181,7 +3233,7 @@ class RenderInlineFlow extends RenderBox
       // A run of kept spaces breaks after its last, across box edges too
       // (UAX #14 LB7: no break before a space): each is an item that may
       // break after it, where the greedy lines hang the run whole.
-      if (items[i].kind == _Kind.space) {
+      if (items[i].kind == _Kind.space && !items[i].softHyphen) {
         var k = i + 1;
         while (k < items.length && (items[k].kind == _Kind.open || items[k].kind == _Kind.close)) {
           k++;

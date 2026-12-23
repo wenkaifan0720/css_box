@@ -575,10 +575,7 @@ class _HtmlSelectOptionState extends State<_HtmlSelectOption> {
               ),
               if (widget.selected) ...[
                 const SizedBox(width: 10),
-                Text(
-                  '✓',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: widget.accentColor),
-                ),
+                CustomPaint(size: const Size(12, 12), painter: _CheckmarkPainter(widget.accentColor)),
               ],
             ],
           ),
@@ -586,6 +583,30 @@ class _HtmlSelectOptionState extends State<_HtmlSelectOption> {
       ),
     );
   }
+}
+
+class _CheckmarkPainter extends CustomPainter {
+  const _CheckmarkPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path()
+      ..moveTo(size.width * 0.18, size.height * 0.54)
+      ..lineTo(size.width * 0.42, size.height * 0.78)
+      ..lineTo(size.width * 0.84, size.height * 0.24);
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_CheckmarkPainter oldDelegate) => oldDelegate.color != color;
 }
 
 /// Renders the chosen option label inside an [HtmlSelect], keeping [restChild]

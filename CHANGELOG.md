@@ -1,3 +1,17 @@
+## 0.2.2
+
+- `LineBox`: scale the font size by `textScaler` in `_numberLine` so unitless
+  `height:` line-heights match Skia under Dynamic Type (`1.3x`/`1.5x`).
+- `LineBox`: guard `_room` and `_width` against IEEE-754 floating-point
+  round-trip noise (`<= 0.001px` below `computeMaxIntrinsicWidth`) so single-line
+  labels inside `FlexLine` chips do not spuriously wrap onto two lines.
+- `InlineFlow`: treat soft hyphen (`U+00AD`, `&shy;`) as a conditional break
+  opportunity (zero-width when unbroken, materializing a visible `-` when broken
+  across lines in both greedy and `text-wrap: balance` breaking).
+- `HtmlSelect`: paint the selected option checkmark via `CustomPaint` instead of
+  a Unicode `'✓'` glyph so it never falls back to tofu when the page font lacks
+  U+2713.
+
 ## 0.2.1
 
 - `TableBox`: size `fixed: true` tables against the offered finite width during
