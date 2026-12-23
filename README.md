@@ -37,15 +37,16 @@ through 3.47.6 on the VM, and in Chrome for the painting that differs on the
 web. `tool/test_range.sh` runs the suite and the analyzer on both ends of that
 range.
 
-### Five libraries
+### Six libraries
 
 | Library | What it holds |
 | --- | --- |
 | `package:css_box/css_box.dart` | The widgets, decorations, clippers, enums and value classes of a responsive page. A page needs only this one. |
 | `package:css_box/legacy.dart` | The widgets of older documents, and of a page held to a browser's pixels: floats, columns, a document's extent, pixel snapping. See [Legacy](#legacy). |
 | `package:css_box/rendering.dart` | The render objects behind the widgets (`Render*`, `*ParentData`), and the dry-question protocols (`AsksGuarded`, `ChildDryBaseline`, `DryLastBaseline`, `OneBaseline`, `dryBaselineOf`, `dryLastBaselineOf`). Use it for code that composes at the render layer. |
-| `package:css_box/bands.dart` | Width bands (`context.band`, `context.widthFrom`, `context.widthBelow`, `context.wrap`) for a page that changes at window widths, as a stylesheet's media queries do. |
-| `package:css_box/runtime.dart` | Helpers a generated page runs on: hover, focus and keyframes, form controls, routes and the dark scheme. |
+| `package:css_box/runtime.dart` | Helpers a generated page runs on: hover, taps, focus, transitions and keyframes, form controls and forms, links and routes, window widths and the dark scheme. |
+| `package:css_box/states.dart` | `CssStates`, for a page whose stylesheet drives its states: `:hover`, `:focus`, `:active` and toggles of one element read by others, with their transitions and animations. |
+| `package:css_box/bands.dart` | Deprecated: `context.band` and the rest of `WidthBands`. See [Width bands](#width-bands). |
 
 ### How the boxes measure
 
@@ -825,7 +826,9 @@ in Chrome.
 | `Lifted` | CSS 2.1 Appendix E, step 8 | A stacking context in a static flex item, painted over the static items after it. |
 | `FixedLayer` | css-position-3 §3.3 | A `position: fixed` layer, which adds nothing to what a page scrolls over. |
 | `CanvasFiltered` | filter-effects-1 §2 | A `filter` inside a blended group, which a layer of its own would leave. |
+| `CssBackdropFilter` | filter-effects-2 §2 | A `backdrop-filter`'s blur and colours, the blur mirrored at the box's own edge. |
 | `ClippedBackdropBlur` | filter-effects-2 §2.1 | A `backdrop-filter` whose blur still reads past an ancestor's clip. |
+| `LayeredDecoration` | css-backgrounds-3 §2 | Several backgrounds, borders and shadows on one box, in one `DecoratedBox`. |
 | `edgeSpan` | CSS 2.1 §8.1 | The room an inline box's margin, border and padding take in a line of text. |
 
 ## Legacy
@@ -946,17 +949,17 @@ Widget documentExtent() => const SizedBox(
 **CSS:** mediaqueries-4 `min-width`. A page is a different page on each side
 of a breakpoint.
 
-`package:css_box/bands.dart` picks a value by the window's width: a band is
+`package:css_box/runtime.dart` picks a value by the window's width: `context.w`
+is the width, and `bp` takes the base value and the ones that replace it, each
 keyed by its least width, as `(min-width: 768px)` is.
 
 ```dart
 Widget widthBands() => Builder(
   builder: (context) => Padding(
-    padding: context.band({
-      0: const EdgeInsets.all(12),
+    padding: context.w.bp(const EdgeInsets.all(12), {
       768: const EdgeInsets.all(24),
     }),
-    child: context.widthFrom(768)
+    child: context.w >= 768
         ? const Text('a row of links')
         : const Text('a menu button'),
   ),

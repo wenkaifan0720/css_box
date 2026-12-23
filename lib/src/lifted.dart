@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'blend.dart';
+import 'dry.dart';
 
 /// Paints [child] after the items of the nearest FlexLine that takes lifted
 /// boxes (`FlexLine.liftScope`) rather than inside the boxes round it,
@@ -36,7 +37,7 @@ class Lifted extends SingleChildRenderObjectWidget {
   void updateRenderObject(BuildContext context, RenderLifted renderObject) => renderObject.z = z;
 }
 
-class RenderLifted extends RenderProxyBox {
+class RenderLifted extends RenderProxyBox with ChildDryBaseline, KeptUnderHatch {
   RenderLifted({required int z}) : _z = z;
 
   int _z;
@@ -45,6 +46,11 @@ class RenderLifted extends RenderProxyBox {
     if (_z == value) return;
     _z = value;
     markNeedsPaint();
+    // The order the lifted boxes paint in is the scope's that paints them, so
+    // it is what paints again, whatever stands between.
+    for (var p = parent; p != null; p = p.parent) {
+      if (p is LiftScope && p.takesLifts) return p.markNeedsPaint();
+    }
   }
 
   bool _lifting = false;

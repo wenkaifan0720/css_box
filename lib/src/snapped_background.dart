@@ -1,6 +1,8 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'dry.dart';
+
 double _snap(double v) => (v + 0.5).floorToDouble();
 
 /// Blink's pixel-snapped rect (SnapSizeToPixel): each edge rounds, and a
@@ -35,7 +37,7 @@ class SnappedClipRRect extends SingleChildRenderObjectWidget {
   }
 }
 
-class _RenderSnappedClip extends RenderProxyBox {
+class _RenderSnappedClip extends RenderProxyBox with ChildDryBaseline, KeptUnderHatch {
   _RenderSnappedClip(this._radius);
 
   BorderRadius _radius;

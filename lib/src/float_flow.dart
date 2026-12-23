@@ -34,6 +34,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '_text_breaks.dart';
 import 'dry.dart';
 import 'han.dart';
 import 'inline_frames.dart';
@@ -2958,14 +2959,7 @@ class RenderFloatText extends RenderBox
     return v;
   }
 
-  static bool _space(int c) => c == 0x20 || c == 0x09;
   static bool _forced(int c) => c == 0x0A || c == 0x2028 || c == 0x2029;
-
-  static bool _cjk(int c) =>
-      (c >= 0x2E80 && c <= 0x9FFF) ||
-      (c >= 0xAC00 && c <= 0xD7AF) ||
-      (c >= 0xF900 && c <= 0xFAFF) ||
-      (c >= 0xFF00 && c <= 0xFFEF);
 
   int _unit(int i) => _plain.codeUnitAt(i);
 
@@ -2977,21 +2971,21 @@ class RenderFloatText extends RenderBox
     // character that would keep them (css-text-3 5.1): a word and the box
     // that touches it part where the box does not fit.
     if (b == 0xFFFC) return true;
-    return _space(a) ||
-        _space(b) ||
+    return isBreakSpace(a) ||
+        isBreakSpace(b) ||
         _forced(a) ||
         _forced(b) ||
         a == 0x200B ||
         a == 0x2D ||
         a == 0xFFFC ||
-        _cjk(a) ||
-        _cjk(b);
+        isWideCjk(a) ||
+        isWideCjk(b);
   }
 
   /// Where the unbroken run that starts at [from] ends.
   int _chunkEnd(int from) {
     var i = from;
-    while (i < _plain.length && _space(_unit(i))) {
+    while (i < _plain.length && isBreakSpace(_unit(i))) {
       i++;
     }
     if (i < _plain.length && !_forced(_unit(i))) i++;
@@ -3003,7 +2997,7 @@ class RenderFloatText extends RenderBox
 
   int _skipSpaces(int i) {
     var j = i;
-    while (j < _plain.length && _space(_unit(j))) {
+    while (j < _plain.length && isBreakSpace(_unit(j))) {
       j++;
     }
     return j;
@@ -3026,7 +3020,7 @@ class RenderFloatText extends RenderBox
     if (brk <= from) brk = math.min(_plain.length, from + 1);
     if (brk > _plain.length) brk = _plain.length;
     var end = brk;
-    while (end > from && (_space(_unit(end - 1)) || _forced(_unit(end - 1)))) {
+    while (end > from && (isBreakSpace(_unit(end - 1)) || _forced(_unit(end - 1)))) {
       end--;
     }
     // A word too wide for its line runs out of it whole (`overflow-wrap:
@@ -3156,7 +3150,7 @@ class RenderFloatText extends RenderBox
   /// past its trailing spaces and its forced break, as [_lineFrom] finds.
   int _nextAfter(int brk) {
     var end = brk;
-    while (end > 0 && (_space(_unit(end - 1)) || _forced(_unit(end - 1)))) {
+    while (end > 0 && (isBreakSpace(_unit(end - 1)) || _forced(_unit(end - 1)))) {
       end--;
     }
     var next = _skipSpaces(end);
@@ -3742,7 +3736,7 @@ class RenderFloatText extends RenderBox
     final tp = _painter(l.start, to, maxLines: 1, align: TextAlign.justify, marked: true)
       ..layout(minWidth: l.room, maxWidth: l.room);
     var end = l.start + tp.getLineBoundary(TextPosition(offset: lead)).end - lead;
-    while (end > l.start && end <= _plain.length && (_space(_unit(end - 1)) || _forced(_unit(end - 1)))) {
+    while (end > l.start && end <= _plain.length && (isBreakSpace(_unit(end - 1)) || _forced(_unit(end - 1)))) {
       end--;
     }
     final m = tp.computeLineMetrics();
@@ -3864,7 +3858,7 @@ class RenderFloatText extends RenderBox
           final a = math.max(from, l.start);
           var b = math.min(to, l.end);
           if (b == l.end) {
-            while (b > a && _space(_unit(b - 1))) {
+            while (b > a && isBreakSpace(_unit(b - 1))) {
               b--;
             }
           }

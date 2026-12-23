@@ -103,9 +103,15 @@ class _ScrollFrame extends SingleChildRenderObjectWidget {
 }
 
 class _RenderScrollFrame extends RenderStickyPort with DryLastBaseline, AsksGuarded {
-  _RenderScrollFrame(this.views);
+  _RenderScrollFrame(this._views);
 
-  int views;
+  int get views => _views;
+  int _views;
+  set views(int value) {
+    if (value == _views) return;
+    _views = value;
+    markNeedsLayout();
+  }
 
   /// The content: the child of the innermost of the [views] under this box,
   /// past the [Scrollable]s' own proxies, which each hold one child.

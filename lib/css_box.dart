@@ -20,7 +20,7 @@
 /// to sit inside one or to host one, are `package:css_box/rendering.dart`.
 library;
 
-export 'src/backdrop_blur.dart' show ClippedBackdropBlur;
+export 'src/backdrop_blur.dart' show ClippedBackdropBlur, CssBackdropFilter;
 export 'src/baseline.dart' show LastBaseline, MiddleBaseline, TopBaseline;
 export 'src/blend.dart' show Blend, CanvasFiltered;
 export 'src/clip.dart' show ClipBox, InsetClip, RoundInsetClip;
@@ -59,6 +59,7 @@ export 'src/inline_flow.dart'
         WhiteSpace,
         WordBreak;
 export 'src/inset.dart' show Inset;
+export 'src/layered_decoration.dart' show LayeredDecoration;
 export 'src/lifted.dart' show Lifted;
 export 'src/linebox.dart' show LineBox;
 export 'src/mitered.dart' show MiteredBorder;

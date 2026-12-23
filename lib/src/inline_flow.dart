@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '_text_breaks.dart';
 import 'dry.dart';
 import 'face_metrics.dart';
 import 'han.dart';
@@ -651,8 +652,9 @@ class _Box {
   final int index;
   final _Box? parent;
 
-  /// Null for the root.
-  final InlineBox? node;
+  /// Null for the root. Another box laid out the same takes its place when
+  /// the flow is given one ([_Flat.adopt]).
+  InlineBox? node;
   final InlineFont font;
   final TextStyle style;
   final WhiteSpace whiteSpace;
@@ -845,7 +847,75 @@ class _Flat {
   /// Whether anything but collapsible white space and empty inline boxes is
   /// in the flow (else it makes no line box, CSS 2.1 9.4.2).
   final bool hasContent;
+
+  /// Holds the nodes of [content] in the place of those it was flattened
+  /// from, which [_sameNodes] found the same: a box is told from another by
+  /// its node ([RenderInlineFlow.fragmentsOf]), so it is the one the flow was
+  /// last given.
+  void adopt(List<InlineNode> content) {
+    var box = 1, atom = 0; // the root is box 0
+    void walk(List<InlineNode> nodes) {
+      for (final n in nodes) {
+        switch (n) {
+          case InlineBox():
+            boxes[box++].node = n;
+            walk(n.children);
+          case InlineAtom():
+            atoms[atom++] = n;
+          case InlineText() || InlineBreak():
+            break;
+        }
+      }
+    }
+
+    walk(content);
+  }
 }
+
+/// Whether a flow of [a] is laid out, painted and read as one of [b] is.
+///
+/// WHAT THE ELEMENT TREE UPDATES IS NOT COMPARED: an [InlineAtom.child] and an
+/// [InlineBox.placed] are children of the flow, built again on each build of
+/// the page as any widget is, and one that comes to another size dirties the
+/// flow itself. Only whether a box has something placed against it counts,
+/// which makes it a positioned one.
+bool _sameNodes(List<InlineNode> a, List<InlineNode> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (!_sameNode(a[i], b[i])) return false;
+  }
+  return true;
+}
+
+bool _sameNode(InlineNode a, InlineNode b) =>
+    identical(a, b) ||
+    switch ((a, b)) {
+      (final InlineText a, final InlineText b) => a.text == b.text && a.style == b.style,
+      (InlineBreak(), InlineBreak()) => true,
+      (final InlineAtom a, final InlineAtom b) =>
+        a.verticalAlign == b.verticalAlign &&
+            a.margin == b.margin &&
+            a.ownBaseline == b.ownBaseline &&
+            a.opacity == b.opacity,
+      (final InlineBox a, final InlineBox b) =>
+        a.key == b.key &&
+            a.style == b.style &&
+            a.font == b.font &&
+            a.verticalAlign == b.verticalAlign &&
+            a.whiteSpace == b.whiteSpace &&
+            a.wordBreak == b.wordBreak &&
+            a.padding == b.padding &&
+            a.margin == b.margin &&
+            a.decoration == b.decoration &&
+            a.opacity == b.opacity &&
+            a.blendMode == b.blendMode &&
+            a.offset == b.offset &&
+            a.offsetShare == b.offsetShare &&
+            (a.placed == null) == (b.placed == null) &&
+            _sameNodes(a.children, b.children),
+      _ => false,
+    };
 
 class _Flattener {
   _Flattener(this.m, this.root, {this.rtl = false, this.scaler = TextScaler.noScaling});
@@ -1048,7 +1118,7 @@ class _Flattener {
       }
       buf.writeCharCode(r);
       final next = i + 1 < runes.length ? runes[i + 1] : null;
-      final isCjk = _isCjk(r);
+      final cjk = isCjk(r);
       final kept =
           keepAll &&
           next != null &&
@@ -1058,9 +1128,9 @@ class _Flattener {
       if (between &&
           ((r == 0x2D && next != null && next != 0x2D && i > 0) ||
               (next != null && _asciiBreak(r, next)) ||
-              (breakAll && next != null && !_noBreakAfter(r) && !_noBreakBefore(next)) ||
-              (isCjk && next != null && !kept && !_noBreakAfter(r) && !_noBreakBefore(next)) ||
-              (next != null && _isCjk(next) && !isCjk && !kept && !_noBreakAfter(r)))) {
+              (breakAll && next != null && !noBreakAfter(r) && !noBreakBefore(next)) ||
+              (cjk && next != null && !kept && !noBreakAfter(r) && !noBreakBefore(next)) ||
+              (next != null && isCjk(next) && !cjk && !kept && !noBreakAfter(r)))) {
         segs.add(buf.toString());
         buf.clear();
       }
@@ -1080,8 +1150,10 @@ class _Flattener {
         _sawContent = true;
         continue;
       }
-      final last = i == segs.length - 1;
-      items.add(_Item(_Kind.word, m.width(s, st), box, run: run, style: st, text: s, breakAfter: !last && breaks));
+      // Not between a word and the soft hyphen after it: the break is the
+      // hyphen's, which shows where it is taken and has to fit.
+      final ends = i == segs.length - 1 || segs[i + 1] == '\xAD';
+      items.add(_Item(_Kind.word, m.width(s, st), box, run: run, style: st, text: s, breakAfter: !ends && breaks));
       _sawContent = true;
     }
   }
@@ -1243,85 +1315,6 @@ class _Flattener {
     }
   }
 
-  /// Closing brackets, commas, full stops and the other glyphs a line may
-  /// not begin with (UAX #14 CL, CP, EX, IS, NS).
-  static bool _noBreakBefore(int r) =>
-      r == 0x29 ||
-      r == 0x5D ||
-      r == 0x7D ||
-      r == 0x2C ||
-      r == 0x2E ||
-      r == 0x21 ||
-      r == 0x3F ||
-      r == 0x3A ||
-      r == 0x3B ||
-      r == 0x25 ||
-      r == 0x3001 ||
-      r == 0x3002 ||
-      r == 0x3005 ||
-      r == 0x3009 ||
-      r == 0x300B ||
-      r == 0x300D ||
-      r == 0x300F ||
-      r == 0x3011 ||
-      r == 0x3015 ||
-      r == 0x3017 ||
-      r == 0x3019 ||
-      r == 0x301B ||
-      r == 0x301C ||
-      r == 0x301E ||
-      r == 0x301F ||
-      r == 0x3041 ||
-      r == 0x3043 ||
-      r == 0x3045 ||
-      r == 0x3047 ||
-      r == 0x3049 ||
-      r == 0x3063 ||
-      r == 0x3083 ||
-      r == 0x3085 ||
-      r == 0x3087 ||
-      r == 0x308E ||
-      r == 0x3095 ||
-      r == 0x3096 ||
-      r == 0x309B ||
-      r == 0x309C ||
-      r == 0x309D ||
-      r == 0x309E ||
-      r == 0x30A1 ||
-      r == 0x30A3 ||
-      r == 0x30A5 ||
-      r == 0x30A7 ||
-      r == 0x30A9 ||
-      r == 0x30C3 ||
-      r == 0x30E3 ||
-      r == 0x30E5 ||
-      r == 0x30E7 ||
-      r == 0x30EE ||
-      r == 0x30F5 ||
-      r == 0x30F6 ||
-      r == 0x30FB ||
-      r == 0x30FC ||
-      r == 0x30FD ||
-      r == 0x30FE ||
-      r == 0xFF01 ||
-      r == 0xFF05 ||
-      r == 0xFF09 ||
-      r == 0xFF0C ||
-      r == 0xFF0E ||
-      r == 0xFF1A ||
-      r == 0xFF1B ||
-      r == 0xFF1F ||
-      r == 0xFF3D ||
-      r == 0xFF5D ||
-      r == 0xFF60 ||
-      r == 0xFF61 ||
-      r == 0xFF63 ||
-      r == 0xFF64 ||
-      r == 0xFF65 ||
-      (r >= 0xFF67 && r <= 0xFF70) ||
-      r == 0xFF9E ||
-      r == 0xFF9F;
-
   /// BLINK BREAKS BETWEEN TWO PRINTABLE ASCII GLYPHS BY ITS OWN TABLE, not
   /// UAX #14 (`LineBreakData::FillAscii`, Chromium's
   /// `character_property_data_generator.cc`, Firefox 3.6's matrix): BEFORE
@@ -1350,42 +1343,19 @@ class _Flattener {
     if (last == 0x3F) return !'!"\'),./:;?]}'.codeUnits.contains(next);
     return false;
   }
-
-  /// Opening brackets and quotes a line may not end with (UAX #14 OP).
-  static bool _noBreakAfter(int r) =>
-      r == 0x28 ||
-      r == 0x5B ||
-      r == 0x7B ||
-      r == 0x3008 ||
-      r == 0x300A ||
-      r == 0x300C ||
-      r == 0x300E ||
-      r == 0x3010 ||
-      r == 0x3014 ||
-      r == 0x3016 ||
-      r == 0x3018 ||
-      r == 0x301A ||
-      r == 0x301D ||
-      r == 0xFF08 ||
-      r == 0xFF3B ||
-      r == 0xFF5B ||
-      r == 0xFF5F ||
-      r == 0xFF62;
-
-  static bool _isCjk(int r) =>
-      (r >= 0x4E00 && r <= 0x9FFF) ||
-      (r >= 0x3400 && r <= 0x4DBF) ||
-      (r >= 0x3040 && r <= 0x30FF) ||
-      (r >= 0xAC00 && r <= 0xD7AF) ||
-      (r >= 0xF900 && r <= 0xFAFF) ||
-      (r >= 0xFF00 && r <= 0xFFEF);
 }
 
 // ------------------------------------------------------------------ lines
 
 class _Placed {
-  _Placed(this.item);
+  _Placed(this.item, {this.soft});
   final _Item item;
+
+  /// The soft hyphen a line broke at, where [item] is the hyphen drawn for it.
+  final _Item? soft;
+
+  /// The item of the flow this one is, or is drawn for.
+  _Item get source => soft ?? item;
   double x = 0;
 
   /// Baseline shift relative to the line's baseline (positive = up).
@@ -1618,6 +1588,7 @@ List<_Line> _break(
               text: '-',
               level: it.level,
             ),
+            soft: it,
           );
           recompute(line);
         }
@@ -2665,10 +2636,18 @@ class RenderInlineFlow extends RenderBox
        _maxLines = maxLines,
        _textWrap = textWrap;
 
+  /// A page that is not `const` builds the same content again in a new list on
+  /// every build of its parent: only one that differs ([_sameNodes]) is
+  /// flattened, measured and laid out again.
   List<InlineNode> _content;
   set content(List<InlineNode> v) {
     if (identical(v, _content)) return;
+    final same = _sameNodes(v, _content);
     _content = v;
+    if (same) {
+      _flatCache?.adopt(v);
+      return;
+    }
     _changed();
     markNeedsCompositingBitsUpdate();
   }
@@ -2924,8 +2903,9 @@ class RenderInlineFlow extends RenderBox
   /// next line starts, past the break's spaces and the end edges after
   /// them. A line from candidate `s` to `e` scores `(room - width)²` in
   /// float arithmetic, room taking a LayoutUnit epsilon, every line adds
-  /// `4 × width × font-size`, a break before the paragraph's last word
-  /// 10000 (typographic orphans), and a line wider than its room 1e12.
+  /// `4 × width × font-size`, a break at a soft hyphen half that, a break
+  /// before the paragraph's last word 10000 (typographic orphans), and a line
+  /// wider than its room 1e12.
   /// `balance` scores every line of a paragraph of up to six;
   /// `pretty` only a last line of one word under a third of the room, and
   /// re-breaks the last four lines, the last scoring nothing. Where the
@@ -2999,12 +2979,14 @@ class RenderInlineFlow extends RenderBox
   }
 
   /// Whether a line of [lines] overflows [width], or holds a piece of a
-  /// word broken to fit -- an item not among [own]. [first] is the index
-  /// of the first of [lines] in the flow (the first line is indented).
+  /// word broken to fit -- an item not among [own]. A line that ends on a
+  /// soft hyphen holds one too, drawn for an item that is ([_Placed.source]).
+  /// [first] is the index of the first of [lines] in the flow (the first line
+  /// is indented).
   bool _overflows(List<_Line> lines, double width, Set<_Item> own, {int first = 0}) {
     for (final (i, l) in lines.indexed) {
       if (l.content > width - (first + i == 0 ? _textIndent : 0) + 1 / 64) return true;
-      if (l.placed.any((p) => !own.contains(p.item))) return true;
+      if (l.placed.any((p) => !own.contains(p.source))) return true;
     }
     return false;
   }
@@ -3104,7 +3086,7 @@ class RenderInlineFlow extends RenderBox
     if (lines.length != n) return null;
     final cuts = <int>{};
     for (final l in lines.take(n - 1)) {
-      final i = items.indexOf(l.placed.last.item);
+      final i = items.indexOf(l.placed.last.source);
       if (i < 0) return null;
       cuts.add(i);
     }
@@ -3218,7 +3200,7 @@ class RenderInlineFlow extends RenderBox
     final placed = Set<_Item>.identity()
       ..addAll([
         for (final l in greedy)
-          for (final p in l.placed) p.item,
+          for (final p in l.placed) p.source,
       ]);
     final ends = Set<_Item>.identity();
     for (final l in greedy.take(greedy.length - 1)) {
@@ -3276,12 +3258,26 @@ class RenderInlineFlow extends RenderBox
     nb.add(x[stop]);
     final c = at.length;
     if (c < 5) return null; // three break opportunities at least
-    final penalty = List<double>.filled(c, 0);
-    penalty[c - 2] = 10000; // the break before the last word
     final f = Float32List(1);
     double fl(double v) => (f..[0] = v)[0];
     final justified = _textAlign == TextAlign.justify;
-    final linePenalty = justified ? 0.0 : fl(fl(fl(width * fontSize) * 2) * 2);
+    // A BREAK AT A SOFT HYPHEN COSTS HALF WHAT A LINE DOES, `2 × width ×
+    // font-size`, and under `justify`, where a line costs nothing, a quarter
+    // of that (`ScoreLineBreaker::SetupParameters`, Minikin's own numbers):
+    // unscored, a balanced heading was hyphenated wherever its lines came out
+    // a little more even for it -- `Daily Readiness, Cardio-` over
+    // `respiratory Rings`, where Chrome leaves the word whole.
+    final share = fl(width * fontSize);
+    final hyphenated = justified ? fl(share / 2) : fl(share * 2);
+    bool hyphen(int k) => k > 0 && k < c - 1 && items[at[k]].softHyphen;
+    final penalty = [for (var k = 0; k < c; k++) hyphen(k) ? hyphenated : 0.0];
+    // The break before the last word, and each before it through the soft
+    // hyphens of that word.
+    for (var k = c - 2; k >= 0; k--) {
+      penalty[k] = fl(penalty[k] + 10000);
+      if (!hyphen(k)) break;
+    }
+    final linePenalty = justified ? 0.0 : fl(hyphenated * 2);
     final balanced = _textWrap == TextWrapStyle.balance;
     double availToFit(int line) {
       var a = width - (line == 0 && opens && from == start ? _textIndent : 0);
@@ -3346,7 +3342,7 @@ class RenderInlineFlow extends RenderBox
     if (count != lines) return null;
     // The lines before the window keep their greedy breaks.
     for (var k = 0; k < n - lines; k++) {
-      final i = items.indexOf(greedy[k].placed.last.item);
+      final i = items.indexOf(greedy[k].placed.last.source);
       if (i < 0) return null;
       cuts.add(i);
     }

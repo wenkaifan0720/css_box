@@ -1,8 +1,6 @@
 /// A box as wide as the narrowest its content can be drawn.
 library;
 
-import 'dart:math' as math;
-
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -24,7 +22,7 @@ class MinContentWidth extends SingleChildRenderObjectWidget {
 }
 
 /// The render object behind [MinContentWidth].
-class RenderMinContentWidth extends RenderProxyBox with AsksGuarded, KeptUnderHatch {
+class RenderMinContentWidth extends RenderProxyBox with DryLastBaseline, AsksGuarded, PassesBaseline, KeptUnderHatch {
   RenderMinContentWidth([super.child]);
 
   /// The width the box settles on in [constraints]'s room. A min-content
@@ -47,15 +45,12 @@ class RenderMinContentWidth extends RenderProxyBox with AsksGuarded, KeptUnderHa
   @override
   double computeMinIntrinsicHeight(double width) => computeMaxIntrinsicHeight(width);
 
+  /// As tall as the child is at the width [performLayout] gives it, however
+  /// much wider the room is: asked at the room's width instead, a column of
+  /// one word a line answered the height of the one line they would fit on.
   @override
-  double computeMaxIntrinsicHeight(double width) {
-    final child = this.child;
-    if (child == null) return 0.0;
-    return guardedSize(
-      child,
-      () => child.getMaxIntrinsicHeight(math.max(width, _fit(BoxConstraints(maxWidth: width)))),
-    );
-  }
+  double computeMaxIntrinsicHeight(double width) =>
+      guardedSize(child, () => child?.getMaxIntrinsicHeight(_fit(BoxConstraints(maxWidth: width))) ?? 0.0);
 
   @override
   Size computeDryLayout(covariant BoxConstraints constraints) {
@@ -69,6 +64,10 @@ class RenderMinContentWidth extends RenderProxyBox with AsksGuarded, KeptUnderHa
   @override
   double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) =>
       child == null ? null : dryBaselineOf(child!, constraints.tighten(width: _fit(constraints)), baseline);
+
+  @override
+  double? dryLastBaseline(BoxConstraints constraints, TextBaseline baseline) =>
+      child == null ? null : dryLastBaselineOf(child!, constraints.tighten(width: _fit(constraints)), baseline);
 
   @override
   void performLayout() {

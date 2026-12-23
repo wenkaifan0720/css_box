@@ -17,6 +17,7 @@ library;
 import 'package:flutter/widgets.dart';
 
 /// The band a window's width is in, asked of a [BuildContext].
+@Deprecated('Use ResponsiveContext / ResponsiveWidth from package:css_box/runtime.dart instead.')
 extension WidthBands on BuildContext {
   /// The value for the band the window's width is in: [values] keyed by
   /// each band's least width, in ascending order. A window narrower than

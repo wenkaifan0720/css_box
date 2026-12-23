@@ -6,7 +6,39 @@
 /// (`isDark`, `w`, `h`, `bp`) or form/route helpers unless they opt in.
 library;
 
-export 'src/form_controls.dart' show FormOverlay, HtmlRangeInput, HtmlSelect, HtmlSelectValue, HtmlTextInput;
-export 'src/interact.dart' show FocusState, FocusWithin, Interact, KeyframeDriver, unfocus;
+export 'src/form_controls.dart'
+    show
+        FormOverlay,
+        HtmlCheckbox,
+        HtmlDateField,
+        HtmlDatePickerIcon,
+        HtmlRadio,
+        HtmlRangeInput,
+        HtmlSelect,
+        HtmlSelectOption,
+        HtmlSelectValue,
+        HtmlTextInput;
+export 'src/html_request.dart'
+    show
+        HtmlAnchorTarget,
+        HtmlFormField,
+        HtmlFormScope,
+        HtmlLink,
+        HtmlRequest,
+        HtmlRequestHandler,
+        HtmlRequestKind,
+        HtmlRequestScope;
+export 'src/interact.dart'
+    show
+        AnimatedDecoratedBox,
+        AnimatedRotate,
+        AnimatedTranslate,
+        FocusState,
+        FocusWithin,
+        HoverRegion,
+        Interact,
+        KeyframeDriver,
+        TapAction,
+        unfocus;
 export 'src/navigation.dart' show RouteHandler, RouteScope;
 export 'src/responsive.dart' show DarkScheme, ResponsiveContext, ResponsiveWidth;

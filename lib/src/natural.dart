@@ -1,6 +1,8 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'dry.dart';
+
 /// A picture of a known natural size, laid out as it will be once it has
 /// arrived.
 ///
@@ -33,7 +35,7 @@ class NaturalSize extends SingleChildRenderObjectWidget {
   }
 }
 
-class RenderNaturalSize extends RenderProxyBox {
+class RenderNaturalSize extends RenderProxyBox with AsksGuarded, KeptUnderHatch {
   RenderNaturalSize(this._natural, [RenderBox? child]) : super(child);
 
   Size get natural => _natural;
@@ -64,7 +66,7 @@ class RenderNaturalSize extends RenderProxyBox {
 
   @override
   double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) =>
-      child?.getDryBaseline(BoxConstraints.tight(_sizeFor(constraints)), baseline);
+      child == null ? null : dryBaselineOf(child!, BoxConstraints.tight(_sizeFor(constraints)), baseline);
 
   @override
   void performLayout() {

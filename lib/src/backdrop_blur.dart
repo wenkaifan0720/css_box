@@ -5,6 +5,61 @@ import 'package:flutter/widgets.dart';
 
 import 'dry.dart';
 
+/// `backdrop-filter` (filter-effects-2 2): what is painted under the [child]
+/// blurred by [sigma], then its colours put through [matrix].
+///
+/// Use under a clip matching the element's border box, as
+/// [ClippedBackdropBlur] is, which is the one to use where an ancestor's clip
+/// may cut that box: this blurs what is on screen inside its own clip alone.
+///
+/// Filter Effects 2 §2.1 mirrors the backdrop at the border box's edge. A
+/// [BackdropFilter] under a clip holds its output to the box but still reads
+/// the pixels round it, so the backdrop is copied into a layer of the clip's
+/// own first, by a colour filter that changes nothing (a blend mode or a
+/// transform that does nothing is dropped by the engine), and blurred there.
+/// The blur and the colours are two filters: Skia takes how the blur ends at
+/// the edge from the backdrop's blur itself, which one composed with the
+/// colours is not.
+class CssBackdropFilter extends StatelessWidget {
+  /// Filters the backdrop of [child] by a blur of [sigma] and a colour
+  /// [matrix]; with neither, it is [child] alone.
+  const CssBackdropFilter({super.key, this.sigma = 0, this.matrix, this.child}) : assert(sigma >= 0);
+
+  /// The standard deviation of the blur, in logical pixels: the length
+  /// `blur()` states. 0 blurs nothing.
+  final double sigma;
+
+  /// The colour filters after the blur (`saturate()`, `brightness()`, ...) as
+  /// one 4 by 5 matrix, row by row, as [ColorFilter.matrix] takes it.
+  final List<double>? matrix;
+
+  /// What is painted over the filtered backdrop, itself unfiltered.
+  final Widget? child;
+
+  static const _unchanged = ColorFilter.matrix(<double>[1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0]);
+
+  @override
+  Widget build(BuildContext context) {
+    var body = child ?? const SizedBox();
+    if (matrix case final m?) {
+      body = BackdropFilter(
+        filter: ColorFilter.matrix(m),
+        blendMode: sigma > 0 ? BlendMode.src : BlendMode.srcOver,
+        child: body,
+      );
+    }
+    if (sigma <= 0) return body;
+    return BackdropFilter(
+      filter: _unchanged,
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.mirror),
+        blendMode: BlendMode.src,
+        child: body,
+      ),
+    );
+  }
+}
+
 /// A backdrop blur whose border box can extend past an ancestor's clip.
 ///
 /// Use under a clip matching the element's border box (including rounded
