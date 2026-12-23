@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '_text_breaks.dart';
 import 'dry.dart';
 import 'face_metrics.dart';
 
@@ -257,10 +258,43 @@ class RenderLineBox extends RenderProxyBox
     return (line * 64).truncateToDouble() / 64;
   }
 
+  /// How many times its written size the child's text is drawn, by its
+  /// [RenderParagraph.textScaler]: read at the size its lines stand on, the
+  /// strut's where it has one. 1 where nothing scales, and where the child is
+  /// not a paragraph.
+  ///
+  /// ASKED OF THE SCALER, NOT READ OFF ITS TYPE: a scaler clamped to a range
+  /// (`MediaQuery.withClampedTextScaling`) is no [TextScaler.noScaling] even
+  /// where it scales nothing.
+  double get _textScale {
+    final c = child;
+    if (c is! RenderParagraph || c.textScaler == TextScaler.noScaling) return 1;
+    final size = c.strutStyle?.fontSize ?? c.text.style?.fontSize ?? kDefaultFontSize;
+    return size > 0 ? c.textScaler.scale(size) / size : 1;
+  }
+
   /// Every line's height, as told: the [height]'s line where there is one,
-  /// else the [lineHeight]. Null where neither is told.
+  /// else the [lineHeight]. Null where neither is told, and where the reader
+  /// scales the text under a [lineHeight].
+  ///
+  /// A LINE HEIGHT IN PIXELS IS THE LINE OF THE TEXT AS WRITTEN. Scaled for the
+  /// reader the child's lines are taller, and read against the written height
+  /// they were counted wrong: two 30px lines -- 20px ones at 1.5 -- are 60
+  /// tall, which is three lines of 20, and [paint] cut both through the middle
+  /// of their glyphs to set three. So scaled lines are left as the paragraph
+  /// drew them, a fraction of a pixel off a browser's. Not where the lines are
+  /// stacked in reverse ([reverseLines]): that needs each line, so there the
+  /// height scales with the text. A [height] is a share of the text's size and
+  /// follows it already ([_numberLine]).
   double? get line => _line;
-  double? get _line => _height == null ? _lineHeight : _numberLine;
+  double? get _line {
+    if (_height != null) return _numberLine;
+    final lh = _lineHeight;
+    if (lh == null) return null;
+    final k = _textScale;
+    if (k == 1) return lh;
+    return _reverseLines ? _onGrid(_givenLine! * k) : null;
+  }
 
   /// The most two readings of one line can differ by where one is in
   /// doubles and the other in Skia's floats: a float's last bits at the
@@ -287,13 +321,15 @@ class RenderLineBox extends RenderProxyBox
   }
 
   /// The strut's ascent: [ascent], else what [face] makes of the line at
-  /// the child's text size.
+  /// the child's text size, either as far scaled as the text is
+  /// ([_textScale]).
   double? get _strutAscent {
-    if (_ascent case final a?) return a;
+    final k = _textScale;
+    if (_ascent case final a?) return a * k;
     final f = _face, line = _givenLine, c = child;
     if (f == null || line == null || c is! RenderParagraph) return null;
     final fontSize = c.textScaler.scale(c.text.style?.fontSize ?? kDefaultFontSize);
-    return f.baselineIn(line, fontSize);
+    return f.baselineIn(line * k, fontSize);
   }
 
   /// The box a child [height] tall with its first baseline at [baseline]
@@ -957,8 +993,8 @@ class RenderLineBox extends RenderProxyBox
   /// together, and a space is Skia's own break already.
   static bool _ideographicBreak(int a, int b) {
     if (a == 0x2060 || b == 0x2060 || a == 0x20 || b == 0x20 || a == 0x0A || b == 0x0A) return false;
-    if (_cjk(a)) return !_noBreakAfter(a) && !_noBreakBefore(b);
-    return _cjk(b) && !_noBreakAfter(a);
+    if (isCjk(a)) return !noBreakAfter(a) && !noBreakBefore(b);
+    return isCjk(b) && !noBreakAfter(a);
   }
 
   /// Whether [text] holds a zero width space or a place
@@ -977,114 +1013,6 @@ class RenderLineBox extends RenderProxyBox
     }
     return false;
   }
-
-  static bool _cjk(int r) =>
-      (r >= 0x4E00 && r <= 0x9FFF) ||
-      (r >= 0x3400 && r <= 0x4DBF) ||
-      (r >= 0x3040 && r <= 0x30FF) ||
-      (r >= 0xAC00 && r <= 0xD7AF) ||
-      (r >= 0xF900 && r <= 0xFAFF) ||
-      (r >= 0xFF00 && r <= 0xFFEF);
-
-  /// Closing brackets, commas, full stops, the small kana and the other
-  /// glyphs a line may not begin with (UAX #14 CL, CP, EX, IS, NS).
-  static bool _noBreakBefore(int r) =>
-      r == 0x29 ||
-      r == 0x5D ||
-      r == 0x7D ||
-      r == 0x2C ||
-      r == 0x2E ||
-      r == 0x21 ||
-      r == 0x3F ||
-      r == 0x3A ||
-      r == 0x3B ||
-      r == 0x25 ||
-      r == 0x3001 ||
-      r == 0x3002 ||
-      r == 0x3005 ||
-      r == 0x3009 ||
-      r == 0x300B ||
-      r == 0x300D ||
-      r == 0x300F ||
-      r == 0x3011 ||
-      r == 0x3015 ||
-      r == 0x3017 ||
-      r == 0x3019 ||
-      r == 0x301B ||
-      r == 0x301C ||
-      r == 0x301E ||
-      r == 0x301F ||
-      r == 0x3041 ||
-      r == 0x3043 ||
-      r == 0x3045 ||
-      r == 0x3047 ||
-      r == 0x3049 ||
-      r == 0x3063 ||
-      r == 0x3083 ||
-      r == 0x3085 ||
-      r == 0x3087 ||
-      r == 0x308E ||
-      r == 0x3095 ||
-      r == 0x3096 ||
-      r == 0x309B ||
-      r == 0x309C ||
-      r == 0x309D ||
-      r == 0x309E ||
-      r == 0x30A1 ||
-      r == 0x30A3 ||
-      r == 0x30A5 ||
-      r == 0x30A7 ||
-      r == 0x30A9 ||
-      r == 0x30C3 ||
-      r == 0x30E3 ||
-      r == 0x30E5 ||
-      r == 0x30E7 ||
-      r == 0x30EE ||
-      r == 0x30F5 ||
-      r == 0x30F6 ||
-      r == 0x30FB ||
-      r == 0x30FC ||
-      r == 0x30FD ||
-      r == 0x30FE ||
-      r == 0xFF01 ||
-      r == 0xFF05 ||
-      r == 0xFF09 ||
-      r == 0xFF0C ||
-      r == 0xFF0E ||
-      r == 0xFF1A ||
-      r == 0xFF1B ||
-      r == 0xFF1F ||
-      r == 0xFF3D ||
-      r == 0xFF5D ||
-      r == 0xFF60 ||
-      r == 0xFF61 ||
-      r == 0xFF63 ||
-      r == 0xFF64 ||
-      r == 0xFF65 ||
-      (r >= 0xFF67 && r <= 0xFF70) ||
-      r == 0xFF9E ||
-      r == 0xFF9F;
-
-  /// Opening brackets, which a line may not end with (UAX #14 OP).
-  static bool _noBreakAfter(int r) =>
-      r == 0x28 ||
-      r == 0x5B ||
-      r == 0x7B ||
-      r == 0x3008 ||
-      r == 0x300A ||
-      r == 0x300C ||
-      r == 0x300E ||
-      r == 0x3010 ||
-      r == 0x3014 ||
-      r == 0x3016 ||
-      r == 0x3018 ||
-      r == 0x301A ||
-      r == 0x301D ||
-      r == 0xFF08 ||
-      r == 0xFF3B ||
-      r == 0xFF5B ||
-      r == 0xFF5F ||
-      r == 0xFF62;
 
   /// [ask], a question about the paragraph this box holds, asked through
   /// the hatch where Flutter's proxies assert ([guardedWhereProxiesAssert]).

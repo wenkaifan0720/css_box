@@ -125,12 +125,16 @@ class RenderTableBand extends RenderProxyBox with ChildDryBaseline, KeptUnderHat
        _height = height,
        super(child);
 
+  // WHERE A BAND STANDS AND WHAT IT STATES ARE THE TABLE'S TO LAY OUT. The
+  // table lays each band out at the size of the tracks it covers and reads no
+  // size back, so a band is a relayout boundary: marked dirty itself it was
+  // laid out again where it stood, at the tracks it no longer covers.
   int get row => _row;
   int _row;
   set row(int v) {
     if (_row == v) return;
     _row = v;
-    markNeedsLayout();
+    parent?.markNeedsLayout();
   }
 
   int? get rows => _rows;
@@ -138,7 +142,7 @@ class RenderTableBand extends RenderProxyBox with ChildDryBaseline, KeptUnderHat
   set rows(int? v) {
     if (_rows == v) return;
     _rows = v;
-    markNeedsLayout();
+    parent?.markNeedsLayout();
   }
 
   int get column => _column;
@@ -146,7 +150,7 @@ class RenderTableBand extends RenderProxyBox with ChildDryBaseline, KeptUnderHat
   set column(int v) {
     if (_column == v) return;
     _column = v;
-    markNeedsLayout();
+    parent?.markNeedsLayout();
   }
 
   int? get columns => _columns;
@@ -154,7 +158,7 @@ class RenderTableBand extends RenderProxyBox with ChildDryBaseline, KeptUnderHat
   set columns(int? v) {
     if (_columns == v) return;
     _columns = v;
-    markNeedsLayout();
+    parent?.markNeedsLayout();
   }
 
   double? get width => _width;
@@ -162,7 +166,7 @@ class RenderTableBand extends RenderProxyBox with ChildDryBaseline, KeptUnderHat
   set width(double? v) {
     if (_width == v) return;
     _width = v;
-    markNeedsLayout();
+    parent?.markNeedsLayout();
   }
 
   double? get widthFactor => _widthFactor;
@@ -170,7 +174,7 @@ class RenderTableBand extends RenderProxyBox with ChildDryBaseline, KeptUnderHat
   set widthFactor(double? v) {
     if (_widthFactor == v) return;
     _widthFactor = v;
-    markNeedsLayout();
+    parent?.markNeedsLayout();
   }
 
   double? get height => _height;
@@ -178,7 +182,7 @@ class RenderTableBand extends RenderProxyBox with ChildDryBaseline, KeptUnderHat
   set height(double? v) {
     if (_height == v) return;
     _height = v;
-    markNeedsLayout();
+    parent?.markNeedsLayout();
   }
 
   /// Where a band over every row -- a `<col>` or a `<colgroup>`: [rows]

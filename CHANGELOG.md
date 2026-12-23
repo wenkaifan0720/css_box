@@ -1,3 +1,55 @@
+## 0.2.3
+
+Fixes:
+
+- `LineBox`: under a text scale (Dynamic Type at `1.3x`, `1.5x`), lines set by
+  `lineHeight` are left as the paragraph draws them. Counted at their unscaled
+  height, two lines were taken for three and cut through their glyphs. With
+  `reverseLines` the height and `ascent` scale with the text instead.
+- `InlineFlow`: `text-wrap: balance` and `pretty` treat soft hyphens
+  (`U+00AD`) as Chrome does. A break at one costs what Blink charges for it,
+  lines whose greedy break is at one are balanced too, and no line breaks at
+  one without room for its hyphen.
+- `InlineFlow`: content rebuilt with equal nodes is not laid out or painted
+  again.
+- `TableBand`: a new `row`, `rows`, `column`, `columns`, `width`,
+  `widthFactor` or `height` lays the table out again.
+- `MinContentWidth`: intrinsic heights are those of the width it takes, not of
+  the room. It answers the last baseline of its child.
+- `NaturalSize`, `Lifted`, `SnappedClipRRect`: a dry baseline asked over a
+  child that has none no longer asserts. `Lifted` repaints its scope for a new
+  `z`, and `ScrollBox` lays out again when it scrolls another axis.
+- `HtmlSelectValue`: a label too long for its box is cut before the chevron.
+- `HtmlTextInput`: `onFocusChanged` is told of the focus a tap gives.
+
+New in `package:css_box/css_box.dart`:
+
+- `LayeredDecoration`: several decorations on one box, in one `DecoratedBox`.
+- `CssBackdropFilter`: the blur and colours of a `backdrop-filter`.
+
+New in `package:css_box/runtime.dart`:
+
+- `HoverRegion`, `TapAction`, `AnimatedDecoratedBox`, `AnimatedTranslate` and
+  `AnimatedRotate`.
+- `HtmlRequest`, `HtmlRequestScope`, `HtmlLink`, `HtmlAnchorTarget`,
+  `HtmlFormScope` and `HtmlFormField`: links, downloads, `#fragment` targets
+  and form submissions, handed to the app as typed requests.
+- `HtmlCheckbox`, `HtmlRadio`, `HtmlDateField`, `HtmlDatePickerIcon` and
+  `HtmlSelectOption`.
+- `HtmlTextInput`, `HtmlRangeInput` and `HtmlSelect` submit with a form
+  (`fieldName`, `fieldOrder`), tell what changes (`onChanged`), take focus from
+  the keyboard and are read out by a screen reader. A color not stated follows
+  a dark `Theme` or, where the page has dark styles (`hasDarkStyles`), a dark
+  phone. `HtmlRangeInput`'s own track is now `0xFFEFEFEF`, 6px and outlined, as
+  Chrome draws it, and a `solidThumb` has no border or shadow.
+
+New library `package:css_box/states.dart`: `CssStates`, `StateOwner`,
+`StateToggle`, `CssStateReads`, `CssState`, `CssAnimation`, `Timing` and
+`Steps`, the states of a page whose stylesheet drives them.
+
+Deprecated: `WidthBands` (`package:css_box/bands.dart`), for `context.w` and
+`bp` of `package:css_box/runtime.dart`.
+
 ## 0.2.2
 
 - `LineBox`: scale the font size by `textScaler` in `_numberLine` so unitless

@@ -1,5 +1,6 @@
 import 'dart:async' show Timer;
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 /// Tracks hover and pointer-press state for interactive elements.
@@ -36,6 +37,291 @@ class _InteractState extends State<Interact> {
         onPointerCancel: (_) => setState(() => _pressed = false),
         child: widget.builder(context, _hovered, _pressed),
       ),
+    );
+  }
+}
+
+/// Tells [onChanged] when a pointer comes over [child] and when the last one
+/// leaves it (`:hover`), for a page that keeps the state itself.
+///
+/// It holds no state a build reads, takes no hover from what is under it, and
+/// counts each pointing device on its own, so one that leaves while another
+/// is over the box changes nothing. Taken out of the tree it tells nothing:
+/// the page that held the state decides what becomes of it.
+class HoverRegion extends StatefulWidget {
+  /// Creates a [HoverRegion] calling [onChanged] with `true` on enter and
+  /// `false` on exit.
+  const HoverRegion({super.key, this.cursor = MouseCursor.defer, required this.onChanged, required this.child});
+
+  /// Mouse cursor displayed while the pointer hovers over the widget.
+  final MouseCursor cursor;
+
+  /// Called with whether a pointer is over [child], each time that changes.
+  final ValueChanged<bool> onChanged;
+
+  /// The widget the pointer is tracked over.
+  final Widget child;
+
+  @override
+  State<HoverRegion> createState() => _HoverRegionState();
+}
+
+class _HoverRegionState extends State<HoverRegion> {
+  final _devices = <int>{};
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: widget.cursor,
+      opaque: false,
+      onEnter: (event) {
+        if (!mounted) return;
+        final first = _devices.isEmpty;
+        _devices.add(event.device);
+        if (first) widget.onChanged(true);
+      },
+      onExit: (event) {
+        if (!mounted || !_devices.remove(event.device)) return;
+        if (_devices.isEmpty) widget.onChanged(false);
+      },
+      child: widget.child,
+    );
+  }
+}
+
+/// A control that calls [onTap] for a tap and for Enter or Space while it
+/// holds focus, as a browser activates a `<button>`.
+class TapAction extends StatelessWidget {
+  /// Creates a [TapAction] calling [onTap] when [child] is activated.
+  const TapAction({
+    super.key,
+    required this.onTap,
+    this.cursor = SystemMouseCursors.click,
+    this.focusNode,
+    this.autofocus = false,
+    this.canRequestFocus = true,
+    required this.child,
+  });
+
+  /// Called once for each activation, by pointer, keyboard or a screen reader.
+  final VoidCallback onTap;
+
+  /// Mouse cursor displayed while the pointer hovers over the widget.
+  final MouseCursor cursor;
+
+  /// The focus node to use in place of the widget's own.
+  final FocusNode? focusNode;
+
+  /// Whether to take focus when first shown.
+  final bool autofocus;
+
+  /// Whether the control takes focus: false for one a page keeps out of the
+  /// keyboard's way (`tabindex="-1"`), which still takes a tap.
+  final bool canRequestFocus;
+
+  /// The control as drawn. All of its box takes the tap.
+  final Widget child;
+
+  static const _shortcuts = <ShortcutActivator, Intent>{
+    SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+  };
+
+  Object? _activate(Intent _) {
+    onTap();
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Shortcuts(
+      shortcuts: _shortcuts,
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: _activate),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(onInvoke: _activate),
+        },
+        child: MouseRegion(
+          cursor: cursor,
+          child: Focus(
+            focusNode: focusNode,
+            autofocus: autofocus,
+            canRequestFocus: canRequestFocus,
+            child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: child),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A [DecoratedBox] that runs to each new [decoration] over [duration]
+/// (`transition: background-color, border-color, box-shadow`).
+///
+/// The first decoration shows at once. Unlike an [AnimatedContainer], whose
+/// decoration pads what it holds by its border, it takes no room.
+class AnimatedDecoratedBox extends StatelessWidget {
+  /// Creates an [AnimatedDecoratedBox] painting [decoration] on [child].
+  const AnimatedDecoratedBox({
+    super.key,
+    required this.decoration,
+    this.position = DecorationPosition.background,
+    required this.duration,
+    this.curve = Curves.linear,
+    this.onEnd,
+    this.child,
+  });
+
+  /// The decoration to come to.
+  final Decoration decoration;
+
+  /// Whether it paints under [child] or over it.
+  final DecorationPosition position;
+
+  /// How long a change takes.
+  final Duration duration;
+
+  /// The easing of a change.
+  final Curve curve;
+
+  /// Called when a change is over.
+  final VoidCallback? onEnd;
+
+  /// The widget the decoration is painted on.
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<Decoration>(
+      tween: DecorationTween(end: decoration),
+      duration: duration,
+      curve: curve,
+      onEnd: onEnd,
+      builder: (context, decoration, child) => DecoratedBox(decoration: decoration, position: position, child: child),
+      child: child,
+    );
+  }
+}
+
+/// A [Transform.translate] that runs to each new [offset] over [duration]
+/// (`transition: transform` of a `translate()`). The first offset shows at
+/// once.
+class AnimatedTranslate extends StatelessWidget {
+  /// Creates an [AnimatedTranslate] painting [child] moved by [offset].
+  const AnimatedTranslate({
+    super.key,
+    required this.offset,
+    this.transformHitTests = true,
+    this.filterQuality,
+    required this.duration,
+    this.curve = Curves.linear,
+    this.onEnd,
+    this.child,
+  });
+
+  /// How far to come to, in logical pixels.
+  final Offset offset;
+
+  /// Whether a press finds [child] where it is painted.
+  final bool transformHitTests;
+
+  /// How the moved child is sampled; see [Transform.filterQuality].
+  final FilterQuality? filterQuality;
+
+  /// How long a change takes.
+  final Duration duration;
+
+  /// The easing of a change.
+  final Curve curve;
+
+  /// Called when a change is over.
+  final VoidCallback? onEnd;
+
+  /// The widget to move.
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<Offset>(
+      tween: Tween<Offset>(end: offset),
+      duration: duration,
+      curve: curve,
+      onEnd: onEnd,
+      builder: (context, offset, child) => Transform.translate(
+        offset: offset,
+        transformHitTests: transformHitTests,
+        filterQuality: filterQuality,
+        child: child,
+      ),
+      child: child,
+    );
+  }
+}
+
+/// A [Transform.rotate] that runs to each new [angle] over [duration]
+/// (`transition: transform` of a `rotate()`). The first angle shows at once.
+///
+/// The angle is in radians, as `Transform.rotate` takes it, where an
+/// [AnimatedRotation] counts turns.
+class AnimatedRotate extends StatelessWidget {
+  /// Creates an [AnimatedRotate] painting [child] turned by [angle].
+  const AnimatedRotate({
+    super.key,
+    required this.angle,
+    this.origin,
+    this.alignment = Alignment.center,
+    this.transformHitTests = true,
+    this.filterQuality,
+    required this.duration,
+    this.curve = Curves.linear,
+    this.onEnd,
+    this.child,
+  });
+
+  /// The clockwise angle to come to, in radians.
+  final double angle;
+
+  /// The point to turn about, from [alignment]'s; see [Transform.origin].
+  final Offset? origin;
+
+  /// The point of the box to turn about (`transform-origin`).
+  final AlignmentGeometry? alignment;
+
+  /// Whether a press finds [child] where it is painted.
+  final bool transformHitTests;
+
+  /// How the turned child is sampled; see [Transform.filterQuality].
+  final FilterQuality? filterQuality;
+
+  /// How long a change takes.
+  final Duration duration;
+
+  /// The easing of a change.
+  final Curve curve;
+
+  /// Called when a change is over.
+  final VoidCallback? onEnd;
+
+  /// The widget to turn.
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: angle),
+      duration: duration,
+      curve: curve,
+      onEnd: onEnd,
+      builder: (context, angle, child) => Transform.rotate(
+        angle: angle,
+        origin: origin,
+        alignment: alignment,
+        transformHitTests: transformHitTests,
+        filterQuality: filterQuality,
+        child: child,
+      ),
+      child: child,
     );
   }
 }

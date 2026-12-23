@@ -2,9 +2,9 @@
 // them compiles and lays out: test/readme_test.dart checks that each Dart
 // block of the README is in this file, and test/snippets_test.dart pumps
 // every function here.
-import 'package:css_box/bands.dart';
 import 'package:css_box/css_box.dart';
 import 'package:css_box/legacy.dart';
+import 'package:css_box/runtime.dart';
 import 'package:flutter/material.dart';
 
 /// Every snippet, by the README section it illustrates.
@@ -474,11 +474,10 @@ Widget clips() => Row(
 
 Widget widthBands() => Builder(
   builder: (context) => Padding(
-    padding: context.band({
-      0: const EdgeInsets.all(12),
+    padding: context.w.bp(const EdgeInsets.all(12), {
       768: const EdgeInsets.all(24),
     }),
-    child: context.widthFrom(768)
+    child: context.w >= 768
         ? const Text('a row of links')
         : const Text('a menu button'),
   ),
