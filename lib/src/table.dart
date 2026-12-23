@@ -436,6 +436,14 @@ class RenderTableSlot extends RenderShiftedBox with AsksGuarded, KeptUnderHatch 
       child == null ? null : dryBaselineOf(child!, constraints, baseline);
 
   @override
+  void markNeedsLayout() {
+    super.markNeedsLayout();
+    if (parent case final RenderTableBox box when !box._layingOut && !(box.owner?.debugDoingLayout ?? false)) {
+      box.markNeedsLayout();
+    }
+  }
+
+  @override
   void performLayout() {
     final w = constraints.maxWidth;
     final tall = constraints.minHeight >= constraints.maxHeight ? constraints.maxHeight : null;
@@ -523,6 +531,17 @@ class RenderTableShift extends RenderShiftedBox with AsksGuarded, PassesBaseline
   double? computeDistanceToActualBaseline(TextBaseline baseline) {
     final b = super.computeDistanceToActualBaseline(baseline);
     return b == null ? null : b + _shift;
+  }
+
+  @override
+  void markNeedsLayout() {
+    super.markNeedsLayout();
+    for (RenderObject? p = parent; p != null; p = p.parent) {
+      if (p is RenderTableBox) {
+        if (!p._layingOut && !(p.owner?.debugDoingLayout ?? false)) p.markNeedsLayout();
+        break;
+      }
+    }
   }
 
   @override
@@ -924,9 +943,16 @@ class RenderTableBox extends RenderBox
   @override
   Size computeDryLayout(covariant BoxConstraints constraints) => _layout(constraints, dry: true);
 
+  bool _layingOut = false;
+
   @override
   void performLayout() {
-    size = _layout(constraints, dry: false);
+    _layingOut = true;
+    try {
+      size = _layout(constraints, dry: false);
+    } finally {
+      _layingOut = false;
+    }
   }
 
   /// The rows, at the widths the columns came to, and then everything in

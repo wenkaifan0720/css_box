@@ -8,6 +8,10 @@
 - `InlineFlow`: treat soft hyphen (`U+00AD`, `&shy;`) as a conditional break
   opportunity (zero-width when unbroken, materializing a visible `-` when broken
   across lines in both greedy and `text-wrap: balance` breaking).
+- `TableBox`: propagate `markNeedsLayout()` from `RenderTableSlot` and
+  `RenderTableShift` to their enclosing `RenderTableBox` (bypassing tight
+  pass-2 relayout boundaries) so stateful height changes inside table cells
+  (such as `<details>` disclosures) re-measure row heights without overflowing.
 - `HtmlSelect`: paint the selected option checkmark via `CustomPaint` instead of
   a Unicode `'✓'` glyph so it never falls back to tofu when the page font lacks
   U+2713.
