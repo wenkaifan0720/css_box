@@ -238,7 +238,8 @@ class RenderLineBox extends RenderProxyBox
   double? get _numberLine {
     final n = _height, c = child;
     if (n == null || c is! RenderParagraph) return null;
-    return _blinkNumberLine(n, c.text.style?.fontSize ?? kDefaultFontSize);
+    final fontSize = c.textScaler.scale(c.text.style?.fontSize ?? kDefaultFontSize);
+    return _blinkNumberLine(n, fontSize);
   }
 
   static final _f32 = Float32List(1);
@@ -1123,6 +1124,47 @@ class RenderLineBox extends RenderProxyBox
   @override
   double computeMaxIntrinsicWidth(double height) => _asked(() => super.computeMaxIntrinsicWidth(height));
 
+  (InlineSpan, TextScaler, TextDirection, Locale?, TextWidthBasis)? _maxWidthKey;
+  double _maxWidthValue = 0;
+
+  double _plainMaxWidth(RenderParagraph p) {
+    final key = (p.text, p.textScaler, p.textDirection, p.locale, p.textWidthBasis);
+    final prev = _maxWidthKey;
+    if (prev != null &&
+        identical(prev.$1, key.$1) &&
+        prev.$2 == key.$2 &&
+        prev.$3 == key.$3 &&
+        prev.$4 == key.$4 &&
+        prev.$5 == key.$5) {
+      return _maxWidthValue;
+    }
+    final w = super.computeMaxIntrinsicWidth(double.infinity);
+    _maxWidthKey = key;
+    _maxWidthValue = w;
+    return w;
+  }
+
+  /// The width the child is laid out and measured at: widened to the longest
+  /// unbreakable word ([_lineFloor]) when [_keepWords] is on, and guarded
+  /// against IEEE-754 round-trip subtraction noise when a parent (such as
+  /// [FlexLine]) measures [computeMaxIntrinsicWidth] through padded wrappers
+  /// and hands back a tight width a few ULPs short of the single-line width.
+  double _fitWidth(double width) {
+    var cap = width;
+    if (_keepWords && !_anywhere) {
+      final floor = _lineFloor(cap);
+      if (floor.isFinite && floor > cap) cap = floor;
+    }
+    final c = child;
+    if (cap > 0 && cap.isFinite && c is RenderParagraph && c.childCount == 0 && c.softWrap) {
+      final maxW = _plainMaxWidth(c);
+      if (maxW.isFinite && maxW > cap && maxW - cap <= _floatNoise) {
+        cap = maxW;
+      }
+    }
+    return cap;
+  }
+
   /// [constraints], widened to that floor where they fall below it.
   ///
   /// THE LINES ARE AS TALL AS THEY ARE, whatever the box: a box too short
@@ -1132,10 +1174,10 @@ class RenderLineBox extends RenderProxyBox
   /// asked for its own height and this box keeps the one it is given.
   BoxConstraints _room(BoxConstraints constraints) {
     final free = BoxConstraints(minWidth: constraints.minWidth, maxWidth: constraints.maxWidth);
-    if (child == null || !_keepWords || _anywhere || !constraints.hasBoundedWidth) return free;
-    final floor = _lineFloor(constraints.maxWidth);
-    if (!floor.isFinite || floor <= constraints.maxWidth) return free;
-    return BoxConstraints(minWidth: constraints.hasTightWidth ? floor : constraints.minWidth, maxWidth: floor);
+    if (child == null || !constraints.hasBoundedWidth) return free;
+    final cap = _fitWidth(constraints.maxWidth);
+    if (!cap.isFinite || cap <= constraints.maxWidth) return free;
+    return BoxConstraints(minWidth: constraints.hasTightWidth ? cap : constraints.minWidth, maxWidth: cap);
   }
 
   /// The width the lines are counted at, asked a height at [width]: the one
@@ -1146,7 +1188,7 @@ class RenderLineBox extends RenderProxyBox
   /// 300px picture, in a 100px card, answered 468 for the 164 it is laid
   /// out at, and a bookstore's carousel, its row measured by an
   /// `IntrinsicHeight`, stood 275px deeper than its cards.
-  double _width(double width) => _keepWords && !_anywhere ? math.max(width, _lineFloor(width)) : width;
+  double _width(double width) => _fitWidth(width);
 
   /// The line box CSS gives a line holding nothing but atomic inlines, as
   /// its height and its baseline, for the questions asked BEFORE layout --
