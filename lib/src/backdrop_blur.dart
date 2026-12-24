@@ -8,9 +8,10 @@ import 'dry.dart';
 /// `backdrop-filter` (filter-effects-2 2): what is painted under the [child]
 /// blurred by [sigma], then its colours put through [matrix].
 ///
-/// Use under a clip matching the element's border box, as
-/// [ClippedBackdropBlur] is, which is the one to use where an ancestor's clip
-/// may cut that box: this blurs what is on screen inside its own clip alone.
+/// Use under a clip matching the element's border box. When [clipped] is false
+/// (the default), this blurs what is on screen inside its own clip alone; when
+/// [clipped] is true, an ancestor's clip may crop the output while pixels on
+/// screen outside that clip up to the border box still contribute to the blur.
 ///
 /// Filter Effects 2 §2.1 mirrors the backdrop at the border box's edge. A
 /// [BackdropFilter] under a clip holds its output to the box but still reads
@@ -22,8 +23,9 @@ import 'dry.dart';
 /// colours is not.
 class CssBackdropFilter extends StatelessWidget {
   /// Filters the backdrop of [child] by a blur of [sigma] and a colour
-  /// [matrix]; with neither, it is [child] alone.
-  const CssBackdropFilter({super.key, this.sigma = 0, this.matrix, this.child}) : assert(sigma >= 0);
+  /// [matrix]; with neither and [clipped] false, it is [child] alone.
+  const CssBackdropFilter({super.key, this.sigma = 0, this.matrix, this.clipped = false, this.child})
+    : assert(sigma >= 0);
 
   /// The standard deviation of the blur, in logical pixels: the length
   /// `blur()` states. 0 blurs nothing.
@@ -32,6 +34,10 @@ class CssBackdropFilter extends StatelessWidget {
   /// The colour filters after the blur (`saturate()`, `brightness()`, ...) as
   /// one 4 by 5 matrix, row by row, as [ColorFilter.matrix] takes it.
   final List<double>? matrix;
+
+  /// Whether an ancestor's clip may crop this element's border box while pixels
+  /// on screen outside that clip still contribute to the blur.
+  final bool clipped;
 
   /// What is painted over the filtered backdrop, itself unfiltered.
   final Widget? child;
@@ -48,6 +54,7 @@ class CssBackdropFilter extends StatelessWidget {
         child: body,
       );
     }
+    if (clipped) return _ClippedBackdropBlur(sigma: sigma, child: body);
     if (sigma <= 0) return body;
     return BackdropFilter(
       filter: _unchanged,
@@ -66,8 +73,19 @@ class CssBackdropFilter extends StatelessWidget {
 /// corners). Filter Effects 2 §2.1 mirrors the backdrop at that box's edge.
 /// An ancestor can crop the output yet leave pixels on screen outside its
 /// clip that still contribute to the blur.
-class ClippedBackdropBlur extends SingleChildRenderObjectWidget {
-  const ClippedBackdropBlur({super.key, required this.sigma, super.child}) : assert(sigma >= 0);
+@Deprecated('Use CssBackdropFilter(clipped: true, ...)')
+class ClippedBackdropBlur extends StatelessWidget {
+  const ClippedBackdropBlur({super.key, required this.sigma, this.child}) : assert(sigma >= 0);
+
+  final double sigma;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => CssBackdropFilter(sigma: sigma, clipped: true, child: child);
+}
+
+class _ClippedBackdropBlur extends SingleChildRenderObjectWidget {
+  const _ClippedBackdropBlur({required this.sigma, super.child});
 
   final double sigma;
 

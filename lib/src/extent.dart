@@ -26,14 +26,17 @@ import 'scroll.dart';
 /// A clipped subtree ends at its clip, an inner scroller at its viewport,
 /// and a [FixedLayer] never scrolls (css-position-3 3.3), so none is
 /// entered. Only the height: the document is as wide as the window.
+@Deprecated('Unused in plain h2f emission; will be removed in 0.3.0.')
 class DocumentExtent extends SingleChildRenderObjectWidget {
   const DocumentExtent({super.key, super.child});
 
   @override
+  // ignore: deprecated_member_use_from_same_package
   RenderDocumentExtent createRenderObject(BuildContext context) => RenderDocumentExtent();
 }
 
 /// The render object behind [DocumentExtent].
+@Deprecated('Unused in plain h2f emission; will be removed in 0.3.0.')
 class RenderDocumentExtent extends RenderProxyBox with ChildDryBaseline, KeptUnderHatch {
   RenderDocumentExtent({RenderBox? child}) : super(child);
 

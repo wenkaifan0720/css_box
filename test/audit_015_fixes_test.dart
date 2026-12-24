@@ -328,6 +328,7 @@ void main() {
         const SizedBox(
           width: 40,
           height: 40,
+          // ignore: deprecated_member_use_from_same_package
           child: ClippedBackdropBlur(key: Key('blur'), sigma: 0, child: SizedBox.expand()),
         ),
       ),
@@ -340,6 +341,7 @@ void main() {
         const SizedBox(
           width: 40,
           height: 40,
+          // ignore: deprecated_member_use_from_same_package
           child: ClippedBackdropBlur(key: Key('blur'), sigma: 6, child: SizedBox.expand()),
         ),
       ),
@@ -351,6 +353,7 @@ void main() {
         const SizedBox(
           width: 40,
           height: 40,
+          // ignore: deprecated_member_use_from_same_package
           child: ClippedBackdropBlur(key: Key('blur'), sigma: 0, child: SizedBox.expand()),
         ),
       ),

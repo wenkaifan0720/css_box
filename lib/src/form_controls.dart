@@ -529,6 +529,7 @@ class _HtmlRangeInputState extends State<HtmlRangeInput> {
                         accentColor: accent,
                         trackColor:
                             widget.trackColor ?? (_dark(context) ? const Color(0xFF4A5361) : const Color(0xFFEFEFEF)),
+                        borderColor: _border(context).withValues(alpha: 0.5),
                         thumbSize: widget.thumbSize,
                         trackHeight: widget.trackHeight,
                       ),
@@ -549,6 +550,7 @@ class _HtmlRangeTrackPainter extends CustomPainter {
     required this.fraction,
     required this.accentColor,
     required this.trackColor,
+    required this.borderColor,
     required this.thumbSize,
     required this.trackHeight,
   });
@@ -556,6 +558,7 @@ class _HtmlRangeTrackPainter extends CustomPainter {
   final double fraction;
   final Color accentColor;
   final Color trackColor;
+  final Color borderColor;
   final double thumbSize;
   final double? trackHeight;
 
@@ -564,19 +567,22 @@ class _HtmlRangeTrackPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
     final isNativeRail = trackHeight == null && h > 8.0;
-    final railH = trackHeight ?? (h > 8.0 ? 6.0 : h);
+    final railH = trackHeight ?? (h > 8.0 ? 8.0 : h);
     final railTop = (h - railH) / 2;
     final usable = (w - thumbSize).clamp(0.0, double.infinity);
     final fillW = (fraction * usable + thumbSize / 2).clamp(0.0, w);
     final rr = Radius.circular(railH / 2);
     canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0, railTop, w, railH), rr), Paint()..color = trackColor);
-    if (isNativeRail) {
+    if (isNativeRail && w > 1.0) {
       canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(0.25, railTop + 0.25, w - 0.5, railH - 0.5), rr),
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(0.5, railTop + 0.5, w - 1.0, railH - 1.0),
+          Radius.circular((railH - 1.0) / 2),
+        ),
         Paint()
-          ..color = const Color(0x4D767676)
+          ..color = borderColor
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.5,
+          ..strokeWidth = 1.0,
       );
     }
     canvas.drawRRect(
@@ -590,6 +596,7 @@ class _HtmlRangeTrackPainter extends CustomPainter {
       oldDelegate.fraction != fraction ||
       oldDelegate.accentColor != accentColor ||
       oldDelegate.trackColor != trackColor ||
+      oldDelegate.borderColor != borderColor ||
       oldDelegate.thumbSize != thumbSize ||
       oldDelegate.trackHeight != trackHeight;
 }
@@ -997,7 +1004,7 @@ class HtmlSelectValue extends StatelessWidget {
     } else {
       final active = !scope.changed
           ? restChild
-          : Text(scope.selectedLabel, style: labelStyle, softWrap: false, overflow: TextOverflow.ellipsis);
+          : Text(scope.selectedLabel, style: labelStyle, softWrap: false, overflow: TextOverflow.clip);
       label = scope.longestLabel.isEmpty
           ? active
           : Stack(

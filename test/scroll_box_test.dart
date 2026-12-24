@@ -261,6 +261,7 @@ void main() {
         textDirection: TextDirection.ltr,
         child: Align(
           alignment: Alignment.topLeft,
+          // ignore: deprecated_member_use_from_same_package
           child: DocumentExtent(
             child: SizedBox(
               width: 200,
@@ -276,6 +277,7 @@ void main() {
         ),
       ),
     );
+    // ignore: deprecated_member_use_from_same_package
     expect(tester.getSize(find.byType(DocumentExtent)).height, 100);
   });
 

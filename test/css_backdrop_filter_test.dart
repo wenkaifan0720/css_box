@@ -100,6 +100,15 @@ void main() {
     expect(t.getSize(find.byType(CssBackdropFilter)), Size.zero);
   });
 
+  testWidgets('clipped: true supports blur and colour matrix together', (t) async {
+    final bare = await pixels(t, label);
+    final blurred = await pixels(t, const CssBackdropFilter(sigma: 6, clipped: true, child: label));
+    final both = await pixels(t, const CssBackdropFilter(sigma: 6, matrix: _invert, clipped: true, child: label));
+    expect(blurred, isNot(bare));
+    expect(both, isNot(blurred));
+    expect(both, isNot(bare));
+  });
+
   test('a blur is never negative', () {
     expect(() => CssBackdropFilter(sigma: -1), throwsAssertionError);
   });

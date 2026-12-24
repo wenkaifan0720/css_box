@@ -342,6 +342,44 @@ void main() {
     });
   });
 
+  testWidgets('a select clips a long chosen label and keeps tight clearance before the chevron', (t) async {
+    const long = 'A very long option label that exceeds the box width';
+    await t.pumpWidget(
+      _host(
+        const Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 120,
+            height: 36,
+            child: HtmlSelect(
+              options: ['Short', long],
+              child: HtmlSelectValue(showChevron: true, restChild: Text('Short')),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.byType(HtmlSelect));
+    await t.pumpAndSettle();
+    await t.tap(find.text(long).last);
+    await t.pumpAndSettle();
+
+    final selected = t.widget<Text>(
+      find.descendant(of: find.byType(HtmlSelectValue), matching: find.text(long).hitTestable()).first,
+    );
+    expect(selected.softWrap, isFalse);
+    expect(selected.overflow, TextOverflow.clip);
+
+    final labelBox = t.getRect(
+      find.descendant(of: find.byType(HtmlSelectValue), matching: find.byType(ClipRect)).first,
+    );
+    final chevronBox = t.getRect(
+      find.descendant(of: find.byType(HtmlSelectValue), matching: find.byType(CustomPaint)).first,
+    );
+    expect(chevronBox.width, 10);
+    expect(chevronBox.left - labelBox.right, 8);
+  });
+
   testWidgets('HtmlRangeInput tells each value it comes to, in steps', (t) async {
     final log = <double>[];
     await t.pumpWidget(
@@ -359,6 +397,75 @@ void main() {
     await t.tapAt(const Offset(217, 10));
     await t.pump();
     expect(log, [50, 100]);
+  });
+
+  testWidgets('HtmlRangeInput native rail paints 8px track with 1px crisp border stroke', (t) async {
+    await t.pumpWidget(
+      _host(
+        const Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(width: 160, height: 20, child: HtmlRangeInput(initialValue: 50, paintTrackAtRest: true)),
+        ),
+      ),
+    );
+    final track = find.descendant(of: find.byType(HtmlRangeInput), matching: find.byType(CustomPaint)).first;
+    expect(
+      track,
+      paints
+        ..rrect(
+          rrect: RRect.fromRectAndRadius(const Rect.fromLTWH(0, 6, 160, 8), const Radius.circular(4)),
+          style: PaintingStyle.fill,
+          color: const Color(0xFFEFEFEF),
+        )
+        ..rrect(
+          rrect: RRect.fromRectAndRadius(const Rect.fromLTWH(0.5, 6.5, 159, 7), const Radius.circular(3.5)),
+          style: PaintingStyle.stroke,
+          strokeWidth: 1.0,
+        )
+        ..rrect(
+          rrect: RRect.fromRectAndRadius(const Rect.fromLTWH(0, 6, 80, 8), const Radius.circular(4)),
+          style: PaintingStyle.fill,
+          color: const Color(0xFF0075FF),
+        ),
+    );
+
+    // Explicit trackHeight omits the native border and honors the given height.
+    await t.pumpWidget(
+      _host(
+        const Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 160,
+            height: 20,
+            child: HtmlRangeInput(initialValue: 50, trackHeight: 4, paintTrackAtRest: true),
+          ),
+        ),
+      ),
+    );
+    expect(
+      track,
+      paints
+        ..rrect(
+          rrect: RRect.fromRectAndRadius(const Rect.fromLTWH(0, 8, 160, 4), const Radius.circular(2)),
+          style: PaintingStyle.fill,
+        )
+        ..rrect(
+          rrect: RRect.fromRectAndRadius(const Rect.fromLTWH(0, 8, 80, 4), const Radius.circular(2)),
+          style: PaintingStyle.fill,
+        ),
+    );
+    expect(track, paintsExactlyCountTimes(#drawRRect, 2));
+
+    // Compact height <= 8px omits the native border.
+    await t.pumpWidget(
+      _host(
+        const Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(width: 160, height: 6, child: HtmlRangeInput(initialValue: 50, paintTrackAtRest: true)),
+        ),
+      ),
+    );
+    expect(track, paintsExactlyCountTimes(#drawRRect, 2));
   });
 
   testWidgets('HtmlCheckbox and HtmlRadio show their state, in the accent stated', (t) async {

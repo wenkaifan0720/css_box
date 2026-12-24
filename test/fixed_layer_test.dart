@@ -55,6 +55,7 @@ void main() {
       ),
     );
     if (boundaryInside) fixed = RepaintBoundary(child: fixed);
+    // ignore: deprecated_member_use_from_same_package
     final document = DocumentExtent(
       child: Stack(
         clipBehavior: Clip.none,

@@ -1,3 +1,26 @@
+## 0.2.4
+
+Fixes:
+
+- `HtmlRangeInput`: native rail track height is now `8.0px` (`6px` interior plus
+  `1px` border stroke), matching Chrome's native `<input type="range">` geometry.
+- `HtmlSelectValue`: selected labels now clip (`TextOverflow.clip`) instead of
+  ellipsizing, matching Chrome `<select>`, while keeping tight clearance before
+  the chevron.
+
+Changes:
+
+- `CssBackdropFilter`: add `clipped` (default `false`) to consolidate
+  `ClippedBackdropBlur`; `ClippedBackdropBlur` is now deprecated and forwards to
+  `CssBackdropFilter(clipped: true, ...)`.
+- `TopBaseline` / `MiddleBaseline`: unify `RenderTopBaseline` and
+  `RenderMiddleBaseline` behind a shared internal `_RenderOffsetBaseline` class
+  (public API unchanged).
+- Remove deprecated `package:css_box/bands.dart` (`WidthBands`).
+- Deprecate `DocumentExtent` and `RenderDocumentExtent` (unused in plain h2f
+  emission; to be removed in `0.3.0`). `FixedLayer` and `furthestEdge` are
+  unchanged.
+
 ## 0.2.3
 
 Fixes:

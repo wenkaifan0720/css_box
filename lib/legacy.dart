@@ -15,6 +15,7 @@
 /// The render objects behind them are `package:css_box/rendering.dart`.
 library;
 
+// ignore: deprecated_member_use_from_same_package
 export 'src/extent.dart' show DocumentExtent;
 export 'src/float_flow.dart' show FloatClear, FloatFlow, FloatSide, FloatSlot, FloatText, FloatWidth;
 export 'src/inline_frames.dart' show InlineFrameSpan;

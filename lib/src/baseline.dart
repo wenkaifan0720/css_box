@@ -35,36 +35,48 @@ class MiddleBaseline extends SingleChildRenderObjectWidget {
   }
 }
 
-/// The render object behind [MiddleBaseline].
-class RenderMiddleBaseline extends RenderProxyBox with DryLastBaseline, AsksGuarded, KeptUnderHatch {
-  RenderMiddleBaseline([super.child]);
+/// Shared render object for baselines expressed as a fraction of the box's
+/// height plus a fixed vertical offset ([RenderTopBaseline] at 0,
+/// [RenderMiddleBaseline] at 0.5).
+abstract class _RenderOffsetBaseline extends RenderProxyBox with DryLastBaseline, AsksGuarded, KeptUnderHatch {
+  _RenderOffsetBaseline(this._heightFactor, [super.child]);
 
-  double _over = 0;
+  final double _heightFactor;
+  double _offset = 0;
 
-  /// See [MiddleBaseline.over].
-  set over(double value) {
-    if (_over == value) return;
-    _over = value;
+  void _setOffset(double value) {
+    if (_offset == value) return;
+    _offset = value;
     markNeedsLayout();
   }
 
   @override
   double? computeDistanceToActualBaseline(TextBaseline baseline) {
+    if (_heightFactor == 0) return _offset;
     // The dry height: a paragraph measuring a placeholder asks before this
     // box's parent lays it out, when it may not read its own `size` yet.
     final h = hasSize && (debugDoingThisLayout || debugDoingThisResize)
         ? size.height
         : guardedSize(this, () => getDryLayout(constraints)).height;
-    return h / 2 + _over;
+    return h * _heightFactor + _offset;
   }
 
   @override
-  double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) =>
-      guardedSize(this, () => getDryLayout(constraints)).height / 2 + _over;
+  double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) => _heightFactor == 0
+      ? _offset
+      : guardedSize(this, () => getDryLayout(constraints)).height * _heightFactor + _offset;
 
   @override
   double? dryLastBaseline(BoxConstraints constraints, TextBaseline baseline) =>
       computeDryBaseline(constraints, baseline);
+}
+
+/// The render object behind [MiddleBaseline].
+class RenderMiddleBaseline extends _RenderOffsetBaseline {
+  RenderMiddleBaseline([RenderBox? child]) : super(0.5, child);
+
+  /// See [MiddleBaseline.over].
+  set over(double value) => _setOffset(value);
 }
 
 /// A box on the line by its TOP: `vertical-align: text-top`.
@@ -94,26 +106,11 @@ class TopBaseline extends SingleChildRenderObjectWidget {
 }
 
 /// The render object behind [TopBaseline].
-class RenderTopBaseline extends RenderProxyBox with DryLastBaseline, AsksGuarded, KeptUnderHatch {
-  RenderTopBaseline([super.child]);
-
-  double _at = 0;
+class RenderTopBaseline extends _RenderOffsetBaseline {
+  RenderTopBaseline([RenderBox? child]) : super(0, child);
 
   /// See [TopBaseline.at].
-  set at(double value) {
-    if (_at == value) return;
-    _at = value;
-    markNeedsLayout();
-  }
-
-  @override
-  double? computeDistanceToActualBaseline(TextBaseline baseline) => _at;
-
-  @override
-  double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) => _at;
-
-  @override
-  double? dryLastBaseline(BoxConstraints constraints, TextBaseline baseline) => _at;
+  set at(double value) => _setOffset(value);
 }
 
 /// A box that stands on the baseline of its LAST line.

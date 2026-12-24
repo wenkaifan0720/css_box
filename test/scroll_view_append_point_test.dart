@@ -48,6 +48,7 @@ Widget _pinned(double body, {Widget? last, double? bar, Size? window}) {
         child: Inset(
           key: _body,
           insets: const EdgeInsets.only(top: -64),
+          // ignore: deprecated_member_use_from_same_package
           child: DocumentExtent(
             child: ColoredBox(
               key: _page,

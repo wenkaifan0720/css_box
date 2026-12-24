@@ -29,6 +29,7 @@ export 'src/compressible.dart' show RenderCompressible;
 export 'src/content.dart' show RenderMinContentWidth;
 export 'src/dry.dart'
     show AsksGuarded, ChildDryBaseline, DryLastBaseline, OneBaseline, dryBaselineOf, dryLastBaselineOf;
+// ignore: deprecated_member_use_from_same_package
 export 'src/extent.dart' show RenderDocumentExtent, RenderFixedLayer, furthestEdge;
 export 'src/flex_line.dart' show FlexLineParentData, RenderFlexLine;
 export 'src/float_flow.dart' show FloatFlowParentData, RenderFloatFlow, RenderFloatText;
