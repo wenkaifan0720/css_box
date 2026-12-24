@@ -7,7 +7,7 @@
 ///  * floats with text running round them ([FloatFlow], [FloatSlot],
 ///    [FloatText]; [InlineFrameSpan] is an inline box's frame in that text),
 ///  * a block poured into columns ([MultiColumn]),
-///  * a page as tall as its content, whatever the window ([DocumentExtent]),
+///  * a page as tall as its content, whatever the window (`DocumentExtent`),
 ///  * backgrounds, clips and pictures drawn on whole logical pixels, where a
 ///    browser puts them ([SnappedBackground], [SnappedClipRRect],
 ///    [SnappedPicture]).

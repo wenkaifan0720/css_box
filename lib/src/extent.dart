@@ -124,7 +124,7 @@ double furthestEdge(RenderBox child, Axis axis) {
 
 /// The layer of a page that is placed against the window and never scrolls
 /// with the document: its `position: fixed` boxes (css-position-3 3.3).
-/// [DocumentExtent] does not look inside it.
+/// `DocumentExtent` does not look inside it.
 ///
 /// HELD WHERE THE WINDOW IS. The layer is laid out at the corner of the
 /// document -- where the window stands while nothing is scrolled -- and

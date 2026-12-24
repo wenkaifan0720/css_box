@@ -19,7 +19,7 @@ import 'sticky.dart';
 /// THE CONTENT IS LAID OUT AS THE CLIP ROUND IT LAYS IT OUT -- at the box's
 /// own size, running out of it where the source's content ran out -- and
 /// the box scrolls over the furthest edge anything in it reaches
-/// ([furthestEdge]), the way [DocumentExtent] reads a page. So at rest the
+/// ([furthestEdge]), the way `DocumentExtent` reads a page. So at rest the
 /// picture is the clip's, and nothing moves but what is scrolled. It cuts
 /// nothing itself: [ClipBox] builds it inside its own clip, which `overflow`
 /// puts on both axes of a scroll container (css-overflow-3 3.1: `visible`
