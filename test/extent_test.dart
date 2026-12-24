@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use_from_same_package
+
 import 'package:css_box/css_box.dart';
 import 'package:css_box/legacy.dart';
 import 'package:flutter/widgets.dart';

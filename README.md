@@ -37,7 +37,7 @@ through 3.47.6 on the VM, and in Chrome for the painting that differs on the
 web. `tool/test_range.sh` runs the suite and the analyzer on both ends of that
 range.
 
-### Six libraries
+### Five libraries
 
 | Library | What it holds |
 | --- | --- |
@@ -46,7 +46,6 @@ range.
 | `package:css_box/rendering.dart` | The render objects behind the widgets (`Render*`, `*ParentData`), and the dry-question protocols (`AsksGuarded`, `ChildDryBaseline`, `DryLastBaseline`, `OneBaseline`, `dryBaselineOf`, `dryLastBaselineOf`). Use it for code that composes at the render layer. |
 | `package:css_box/runtime.dart` | Helpers a generated page runs on: hover, taps, focus, transitions and keyframes, form controls and forms, links and routes, window widths and the dark scheme. |
 | `package:css_box/states.dart` | `CssStates`, for a page whose stylesheet drives its states: `:hover`, `:focus`, `:active` and toggles of one element read by others, with their transitions and animations. |
-| `package:css_box/bands.dart` | Deprecated: `context.band` and the rest of `WidthBands`. See [Width bands](#width-bands). |
 
 ### How the boxes measure
 
@@ -81,9 +80,9 @@ tests compile and pump. The example app shows all of them in a gallery.
 - [Painting](#painting): `Blend`, `PictureTile`, and the decorations and
   clippers
 - [The rest](#the-rest): `FaceMetrics`, `AutoEdges`, `NaturalSize`, `Lifted`,
-  `FixedLayer`, `CanvasFiltered`, `ClippedBackdropBlur`, `edgeSpan`
+  `FixedLayer`, `CanvasFiltered`, `CssBackdropFilter`, `edgeSpan`
 - [Legacy](#legacy): `legacy.dart`
-- [Width bands](#width-bands): `bands.dart`
+- [Width bands](#width-bands): `runtime.dart`
 
 ## Lines and words
 
@@ -826,8 +825,8 @@ in Chrome.
 | `Lifted` | CSS 2.1 Appendix E, step 8 | A stacking context in a static flex item, painted over the static items after it. |
 | `FixedLayer` | css-position-3 §3.3 | A `position: fixed` layer, which adds nothing to what a page scrolls over. |
 | `CanvasFiltered` | filter-effects-1 §2 | A `filter` inside a blended group, which a layer of its own would leave. |
-| `CssBackdropFilter` | filter-effects-2 §2 | A `backdrop-filter`'s blur and colours, the blur mirrored at the box's own edge. |
-| `ClippedBackdropBlur` | filter-effects-2 §2.1 | A `backdrop-filter` whose blur still reads past an ancestor's clip. |
+| `CssBackdropFilter` | filter-effects-2 §2 | A `backdrop-filter`'s blur and colours, mirrored at the box's own edge (with `clipped: true` to read past an ancestor's clip). |
+| `ClippedBackdropBlur` | filter-effects-2 §2.1 | Deprecated: forwarding alias for `CssBackdropFilter(clipped: true, ...)`. |
 | `LayeredDecoration` | css-backgrounds-3 §2 | Several backgrounds, borders and shadows on one box, in one `DecoratedBox`. |
 | `edgeSpan` | CSS 2.1 §8.1 | The room an inline box's margin, border and padding take in a line of text. |
 

@@ -5,8 +5,7 @@
 // generator writes (`edgeSpan`); `package:css_box/legacy.dart` those of
 // older documents and of a page held to a browser's pixels;
 // `package:css_box/rendering.dart` the render objects behind both, their
-// parent data and the few protocols render objects share;
-// `package:css_box/bands.dart` the width switches. SHOWN, NOT HIDDEN:
+// parent data and the few protocols render objects share. SHOWN, NOT HIDDEN:
 // a public name added to lib/src is no library's until one lists it, or it
 // is marked `@internal` -- a helper the files of lib/src share and nothing
 // outside the package should call (`han`, the dry questions' guards).
@@ -69,7 +68,7 @@ Map<String, Set<String>?> _shows(String library) => {
         : null,
 };
 
-const _libraries = ['css_box.dart', 'legacy.dart', 'rendering.dart', 'bands.dart', 'runtime.dart', 'states.dart'];
+const _libraries = ['css_box.dart', 'legacy.dart', 'rendering.dart', 'runtime.dart', 'states.dart'];
 
 bool _renderLayer(String name) => name.startsWith('Render') || name.endsWith('ParentData');
 
@@ -152,7 +151,7 @@ void main() {
     // of a nullable type.
     expect(declared['src/linebox.dart'], containsPair('LineBox', false));
     expect(declared['src/dry.dart'], containsPair('KeptUnderHatch', true));
-    expect(declared['src/bands.dart'], containsPair('WidthBands', false));
+    expect(declared['src/responsive.dart'], containsPair('ResponsiveContext', false));
     expect(declared['src/dry.dart'], containsPair('guardedSize', true));
     expect(declared['src/edge_span.dart'], containsPair('edgeSpan', false));
     expect(declared['src/dry.dart'], containsPair('dryBaselineOf', false));

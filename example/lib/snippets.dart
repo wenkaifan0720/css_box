@@ -2,6 +2,7 @@
 // them compiles and lays out: test/readme_test.dart checks that each Dart
 // block of the README is in this file, and test/snippets_test.dart pumps
 // every function here.
+// ignore_for_file: deprecated_member_use
 import 'package:css_box/css_box.dart';
 import 'package:css_box/legacy.dart';
 import 'package:css_box/runtime.dart';

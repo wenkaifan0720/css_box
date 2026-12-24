@@ -20,6 +20,7 @@
 /// to sit inside one or to host one, are `package:css_box/rendering.dart`.
 library;
 
+// ignore: deprecated_member_use_from_same_package
 export 'src/backdrop_blur.dart' show ClippedBackdropBlur, CssBackdropFilter;
 export 'src/baseline.dart' show LastBaseline, MiddleBaseline, TopBaseline;
 export 'src/blend.dart' show Blend, CanvasFiltered;

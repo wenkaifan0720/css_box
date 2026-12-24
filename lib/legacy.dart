@@ -7,7 +7,7 @@
 ///  * floats with text running round them ([FloatFlow], [FloatSlot],
 ///    [FloatText]; [InlineFrameSpan] is an inline box's frame in that text),
 ///  * a block poured into columns ([MultiColumn]),
-///  * a page as tall as its content, whatever the window ([DocumentExtent]),
+///  * a page as tall as its content, whatever the window (`DocumentExtent`),
 ///  * backgrounds, clips and pictures drawn on whole logical pixels, where a
 ///    browser puts them ([SnappedBackground], [SnappedClipRRect],
 ///    [SnappedPicture]).
@@ -15,6 +15,7 @@
 /// The render objects behind them are `package:css_box/rendering.dart`.
 library;
 
+// ignore: deprecated_member_use_from_same_package
 export 'src/extent.dart' show DocumentExtent;
 export 'src/float_flow.dart' show FloatClear, FloatFlow, FloatSide, FloatSlot, FloatText, FloatWidth;
 export 'src/inline_frames.dart' show InlineFrameSpan;

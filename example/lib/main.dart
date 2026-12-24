@@ -5,6 +5,7 @@
 //
 //   flutter create . --platforms=web,macos
 //   flutter run -d chrome
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'snippets.dart';

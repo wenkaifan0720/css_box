@@ -586,7 +586,7 @@ void main() {
       });
     }
 
-    testWidgets('one chosen since ends in an ellipsis short of it', (t) async {
+    testWidgets('one chosen since clips short of it', (t) async {
       final key = GlobalKey();
       await t.pumpWidget(
         Directionality(
@@ -601,6 +601,10 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text(long).last);
       await t.pumpAndSettle();
+      final selected = t.widget<Text>(
+        find.descendant(of: find.byType(HtmlSelectValue), matching: find.text(long).hitTestable()).first,
+      );
+      expect(selected.overflow, TextOverflow.clip);
       final gap = {for (var x = 134; x < 140; x++) x};
       expect((await inked(t, key)).intersection(gap), isEmpty);
     });

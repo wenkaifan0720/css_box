@@ -2,6 +2,7 @@
 // column 320 wide as the gallery shows it, and the gallery itself does.
 import 'package:css_box_example/main.dart';
 import 'package:css_box_example/snippets.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
