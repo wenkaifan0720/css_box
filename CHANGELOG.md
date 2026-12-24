@@ -1,3 +1,21 @@
+## 0.2.5
+
+Fixes:
+
+- `KeyframeDriver`: clear internal startup state when `MediaQuery.disableAnimations`
+  turns on so toggling reduced motion off → on → off restarts playback cleanly,
+  and handle `duration`, `iterations`, `reverse`, `alternate`, `delay`, `paused`,
+  `restValue`, and reduced-motion updates in `didUpdateWidget` without stale
+  state lockouts or duplicate iteration decrements.
+- `Interact`: track active pointer IDs in a `Set<int>` (and hovered pointer
+  devices by ID) so `:active` stays pressed while multiple pointers are down
+  until every pointer releases or cancels.
+
+Changes:
+
+- Deduplicate internal sizing-proxy helpers in `RenderMinContentWidth`,
+  `RenderNaturalSize`, and `RenderCompressible` (public API unchanged).
+
 ## 0.2.4
 
 Fixes:

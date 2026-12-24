@@ -87,13 +87,14 @@ class RenderCompressible extends RenderProxyBox with ChildDryBaseline, KeptUnder
   bool _delegatesFiniteHeight(double width) =>
       width.isFinite && (child is RenderRatioBox || child is RenderAspectRatio);
 
-  @override
-  double computeMinIntrinsicHeight(double width) => _delegatesFiniteHeight(width)
-      ? guardedSize(child, () => super.computeMinIntrinsicHeight(width))
-      : (_height(width) ?? guardedSize(child, () => super.computeMinIntrinsicHeight(width)));
+  double _intrinsicHeight(double width, double Function() fallback) =>
+      (_delegatesFiniteHeight(width) ? null : _height(width)) ?? guardedSize(child, fallback);
 
   @override
-  double computeMaxIntrinsicHeight(double width) => _delegatesFiniteHeight(width)
-      ? guardedSize(child, () => super.computeMaxIntrinsicHeight(width))
-      : (_height(width) ?? guardedSize(child, () => super.computeMaxIntrinsicHeight(width)));
+  double computeMinIntrinsicHeight(double width) =>
+      _intrinsicHeight(width, () => super.computeMinIntrinsicHeight(width));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _intrinsicHeight(width, () => super.computeMaxIntrinsicHeight(width));
 }
