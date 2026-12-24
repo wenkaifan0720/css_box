@@ -53,13 +53,13 @@ class RenderNaturalSize extends RenderProxyBox with AsksGuarded, KeptUnderHatch 
   double computeMinIntrinsicWidth(double height) => _sizeFor(BoxConstraints.tightForFinite(height: height)).width;
 
   @override
-  double computeMaxIntrinsicWidth(double height) => _sizeFor(BoxConstraints.tightForFinite(height: height)).width;
+  double computeMaxIntrinsicWidth(double height) => computeMinIntrinsicWidth(height);
 
   @override
   double computeMinIntrinsicHeight(double width) => _sizeFor(BoxConstraints.tightForFinite(width: width)).height;
 
   @override
-  double computeMaxIntrinsicHeight(double width) => _sizeFor(BoxConstraints.tightForFinite(width: width)).height;
+  double computeMaxIntrinsicHeight(double width) => computeMinIntrinsicHeight(width);
 
   @override
   Size computeDryLayout(BoxConstraints constraints) => _sizeFor(constraints);

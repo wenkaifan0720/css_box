@@ -20,22 +20,52 @@ class Interact extends StatefulWidget {
 }
 
 class _InteractState extends State<Interact> {
-  var _hovered = false;
-  var _pressed = false;
+  final Set<int> _hoverDevices = <int>{};
+  final Set<int> _pointers = <int>{};
+
+  void _pointerEnter(PointerEvent event) {
+    if (!mounted) return;
+    final wasEmpty = _hoverDevices.isEmpty;
+    if (_hoverDevices.add(event.device) && wasEmpty) {
+      setState(() {});
+    }
+  }
+
+  void _pointerExit(PointerEvent event) {
+    if (!mounted) return;
+    if (_hoverDevices.remove(event.device) && _hoverDevices.isEmpty) {
+      setState(() {});
+    }
+  }
+
+  void _pointerDown(PointerDownEvent event) {
+    if (!mounted) return;
+    final wasEmpty = _pointers.isEmpty;
+    if (_pointers.add(event.pointer) && wasEmpty) {
+      setState(() {});
+    }
+  }
+
+  void _pointerEnd(PointerEvent event) {
+    if (!mounted) return;
+    if (_pointers.remove(event.pointer) && _pointers.isEmpty) {
+      setState(() {});
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
       cursor: widget.cursor,
       opaque: false,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onEnter: _pointerEnter,
+      onExit: _pointerExit,
       child: Listener(
         behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) => setState(() => _pressed = true),
-        onPointerUp: (_) => setState(() => _pressed = false),
-        onPointerCancel: (_) => setState(() => _pressed = false),
-        child: widget.builder(context, _hovered, _pressed),
+        onPointerDown: _pointerDown,
+        onPointerUp: _pointerEnd,
+        onPointerCancel: _pointerEnd,
+        child: widget.builder(context, _hoverDevices.isNotEmpty, _pointers.isNotEmpty),
       ),
     );
   }
@@ -435,68 +465,198 @@ class _KeyframeDriverState extends State<KeyframeDriver> with SingleTickerProvid
   Timer? _delayTimer;
   var _remaining = 0;
   var _started = false;
+  var _hasPlayed = false;
+  var _animationsDisabled = false;
+  var _runningReverse = false;
+  var _suppressStatus = false;
 
   @override
   void initState() {
     super.initState();
+    _runningReverse = widget.reverse;
     _controller = AnimationController(vsync: this, duration: widget.duration, value: widget.reverse ? 1.0 : 0.0);
-    if (widget.iterations > 1) {
-      _controller.addStatusListener((status) {
-        if ((status != AnimationStatus.completed && status != AnimationStatus.dismissed) || --_remaining <= 0) return;
-        if (widget.alternate) {
-          status == AnimationStatus.completed ? _controller.reverse() : _controller.forward();
-        } else {
-          widget.reverse ? _controller.reverse(from: 1.0) : _controller.forward(from: 0.0);
-        }
-      });
+    _controller.addStatusListener(_onStatus);
+  }
+
+  void _cancelDelay() {
+    _delayTimer?.cancel();
+    _delayTimer = null;
+  }
+
+  void _setValueSilently(double value) {
+    if (_controller.value == value && !_controller.isAnimating) return;
+    _suppressStatus = true;
+    try {
+      _controller.value = value;
+    } finally {
+      _suppressStatus = false;
     }
   }
 
-  void _start() {
-    if (widget.paused) return;
-    if (widget.iterations < 0) {
-      _controller.repeat(reverse: widget.alternate);
+  void _runForward({double? from}) {
+    _runningReverse = false;
+    if (from != null) _setValueSilently(from);
+    _controller.forward();
+  }
+
+  void _runReverse({double? from}) {
+    _runningReverse = true;
+    if (from != null) _setValueSilently(from);
+    _controller.reverse();
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (_suppressStatus || _animationsDisabled || widget.paused || widget.duration <= Duration.zero) {
       return;
     }
-    _remaining = widget.iterations;
-    widget.reverse ? _controller.reverse(from: 1.0) : _controller.forward();
+    final finished = _runningReverse ? status == AnimationStatus.dismissed : status == AnimationStatus.completed;
+    if (!finished) return;
+    if (widget.iterations >= 0) {
+      if (--_remaining <= 0) return;
+    } else if (!widget.reverse) {
+      if (widget.alternate && _runningReverse) {
+        _runningReverse = false;
+        _controller.repeat(reverse: true);
+      }
+      return;
+    }
+    if (widget.alternate) {
+      _runningReverse ? _runForward() : _runReverse();
+    } else {
+      widget.reverse ? _runReverse(from: 1.0) : _runForward(from: 0.0);
+    }
+  }
+
+  void _applyReducedMotion() {
+    _animationsDisabled = true;
+    _started = false;
+    _hasPlayed = false;
+    _cancelDelay();
+    _controller.stop(canceled: false);
+    _setValueSilently(widget.restValue);
+  }
+
+  void _scheduleStart() {
+    _cancelDelay();
+    _controller.stop(canceled: false);
+    _started = true;
+    _hasPlayed = false;
+    _runningReverse = widget.reverse;
+    _setValueSilently(widget.reverse ? 1.0 : 0.0);
+    if (widget.iterations == 0) {
+      _remaining = 0;
+      return;
+    }
+    _remaining = widget.iterations > 0 ? widget.iterations : 0;
+    if (widget.paused) return;
+    if (widget.delay > Duration.zero) {
+      _delayTimer = Timer(widget.delay, () {
+        _delayTimer = null;
+        if (mounted && !_animationsDisabled && !widget.paused) {
+          _startPlayback(restart: true);
+        }
+      });
+    } else {
+      _startPlayback(restart: true);
+    }
+  }
+
+  void _startPlayback({required bool restart}) {
+    if (widget.paused || _animationsDisabled) return;
+    if (widget.iterations == 0) {
+      _controller.stop(canceled: false);
+      return;
+    }
+    if (widget.duration <= Duration.zero) {
+      _hasPlayed = true;
+      _remaining = 0;
+      _setValueSilently(widget.reverse ? 0.0 : 1.0);
+      return;
+    }
+    if (widget.iterations < 0) {
+      _hasPlayed = true;
+      if (!widget.reverse) {
+        if (restart) {
+          _runningReverse = false;
+          _setValueSilently(0.0);
+          _controller.repeat(reverse: widget.alternate);
+        } else if (widget.alternate && (_runningReverse || _controller.status == AnimationStatus.reverse)) {
+          _runReverse();
+        } else {
+          _runningReverse = false;
+          _controller.repeat(reverse: widget.alternate);
+        }
+        return;
+      }
+      if (restart) {
+        _runReverse(from: 1.0);
+      } else {
+        _runningReverse ? _runReverse() : _runForward();
+      }
+      return;
+    }
+    if (restart || !_hasPlayed) {
+      _hasPlayed = true;
+      _remaining = widget.iterations;
+      widget.reverse ? _runReverse(from: 1.0) : _runForward(from: 0.0);
+    } else if (_remaining > 0) {
+      _runningReverse ? _runReverse() : _runForward();
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _delayTimer?.cancel();
-      _controller
-        ..stop()
-        ..value = widget.restValue;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _applyReducedMotion();
       return;
     }
+    _animationsDisabled = false;
     if (_started) return;
-    _started = true;
-    if (widget.delay > Duration.zero) {
-      _delayTimer = Timer(widget.delay, () {
-        if (mounted) _start();
-      });
-    } else {
-      _start();
-    }
+    _scheduleStart();
   }
 
   @override
   void didUpdateWidget(covariant KeyframeDriver oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.paused == oldWidget.paused) return;
-    if (widget.paused) {
-      _controller.stop(canceled: false);
-    } else if (!MediaQuery.disableAnimationsOf(context)) {
-      _start();
+    final durationChanged = widget.duration != oldWidget.duration;
+    if (durationChanged) {
+      _controller.duration = widget.duration;
+    }
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _applyReducedMotion();
+      return;
+    }
+    final wasDisabled = _animationsDisabled;
+    _animationsDisabled = false;
+    final configChanged =
+        widget.iterations != oldWidget.iterations ||
+        widget.reverse != oldWidget.reverse ||
+        widget.alternate != oldWidget.alternate ||
+        widget.delay != oldWidget.delay;
+    if (wasDisabled || !_started || configChanged) {
+      _scheduleStart();
+      return;
+    }
+    if (widget.paused != oldWidget.paused) {
+      if (widget.paused) {
+        _cancelDelay();
+        _controller.stop(canceled: false);
+      } else {
+        _startPlayback(restart: false);
+      }
+      return;
+    }
+    if (durationChanged && !widget.paused && _delayTimer == null) {
+      if (_controller.isAnimating || widget.iterations < 0 || oldWidget.duration <= Duration.zero) {
+        _startPlayback(restart: oldWidget.duration <= Duration.zero);
+      }
     }
   }
 
   @override
   void dispose() {
-    _delayTimer?.cancel();
+    _cancelDelay();
     _controller.dispose();
     super.dispose();
   }

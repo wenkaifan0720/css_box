@@ -52,22 +52,22 @@ class RenderMinContentWidth extends RenderProxyBox with DryLastBaseline, AsksGua
   double computeMaxIntrinsicHeight(double width) =>
       guardedSize(child, () => child?.getMaxIntrinsicHeight(_fit(BoxConstraints(maxWidth: width))) ?? 0.0);
 
+  BoxConstraints _childConstraints(BoxConstraints constraints) => constraints.tighten(width: _fit(constraints));
+
   @override
   Size computeDryLayout(covariant BoxConstraints constraints) {
     final child = this.child;
     if (child == null) return constraints.smallest;
-    return constraints.constrain(
-      guardedSize(child, () => child.getDryLayout(constraints.tighten(width: _fit(constraints)))),
-    );
+    return constraints.constrain(guardedSize(child, () => child.getDryLayout(_childConstraints(constraints))));
   }
 
   @override
   double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) =>
-      child == null ? null : dryBaselineOf(child!, constraints.tighten(width: _fit(constraints)), baseline);
+      child == null ? null : dryBaselineOf(child!, _childConstraints(constraints), baseline);
 
   @override
   double? dryLastBaseline(BoxConstraints constraints, TextBaseline baseline) =>
-      child == null ? null : dryLastBaselineOf(child!, constraints.tighten(width: _fit(constraints)), baseline);
+      child == null ? null : dryLastBaselineOf(child!, _childConstraints(constraints), baseline);
 
   @override
   void performLayout() {
@@ -76,7 +76,7 @@ class RenderMinContentWidth extends RenderProxyBox with DryLastBaseline, AsksGua
       size = constraints.smallest;
       return;
     }
-    child.layout(constraints.tighten(width: _fit(constraints)), parentUsesSize: true);
+    child.layout(_childConstraints(constraints), parentUsesSize: true);
     size = constraints.constrain(child.size);
   }
 }
